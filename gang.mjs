@@ -160,12 +160,18 @@ if (STEPS.has('fight')) {
   if (pick.rows && pick.rows.length) {
     const wanted = process.env.LG_FIGHT || '';
     // LG_FIGHT=duel: ta bydelen som er merket som ukas duell, ellers beste bydel.
-    // LG_FIGHT=toyen,gamle[:20]: første bydel i lista der vi ikke leder med minst marginen (standard 20), ellers den siste.
+    // LG_FIGHT=toyen,gamle[:20]: første bydel i lista der vi ikke leder med minst marginen (standard 20).
+    // Leder vi mer enn marginen overalt: INGEN kamp — et tap til en sterk bydel vi allerede eier gir
+    // motstanderen +6 mens seier bare gir +4 (Tveita 5/6 → 1/6, 8. des 2026). «gå videre» = spar kampen.
     const [list, mg] = wanted.split(':'), want = list.split(',').filter(Boolean), margin = +mg || 20;
     // «duel» i lista = bydelen der gjengen er i en akseptert duell (hoppes over når det ikke er noen); en duell vinnes på antall seire, så ingen margin der
     const rowOf = id => id === 'duel' ? pick.rows.find(r => r.duel) : pick.rows.find(r => r.id === id);
-    const prio = want.length > 1 || (want.length && want[0] !== 'duel') ? (want.map(id => ({ id, r: rowOf(id) })).find(x => x.r && (x.id === 'duel' || x.r.lead < margin)) || { r: rowOf(want[want.length - 1]) }).r?.id : null;
-    const best = prio || (wanted === 'duel' ? pick.rows.find(r => r.duel)?.id : null) || pick.rows[0].id;
+    const ok = r => r && (r.duel || r.lead < margin);
+    const best = (want.length > 1 || (want.length && want[0] !== 'duel'))
+      ? want.map(id => ({ id, r: rowOf(id) })).find(x => ok(x.r))?.r?.id
+      : (wanted === 'duel' ? rowOf('duel')?.id : (pick.rows.find(ok) || {}).id);
+    if (!best) say('FIGHT SKIP', 'leder overalt med mer enn ' + margin + ' — sparer dagens kamp');
+    else {
     say('FIGHT TARGET', best, wanted || 'auto');
     await globalThis.closeAll();
     await page.evaluate(id => { kgFight(id); return 0 }, best);
@@ -183,6 +189,7 @@ if (STEPS.has('fight')) {
     }
     say('FIGHT', result || 'no result');
     await globalThis.closeAll();
+    }
   }
 }
 
