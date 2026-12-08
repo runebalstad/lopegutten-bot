@@ -45,7 +45,7 @@
   document.addEventListener('lggang-open', () => {
     const code = String(root.dataset.lggOpen || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); delete root.dataset.lggOpen;
     if (!/^[A-Z0-9]{12}$/.test(code)) return;
-    const u = 'https://lopegutten.com/#lgauto=' + code;
+    const u = 'https://lopegutten.com/'; // ingen automatikk: fanen starter spillet selv, boten venter på SPILL
     // privat fane først (hvert kort får egen lagring); uten inkognito-rettighet: vanlig fane
     let ok = false;
     if (typeof GM_openInTab === 'function') {
@@ -454,43 +454,10 @@ function pageMain(SRC) {
       };
     }
 
-    // ---- automodus: en fane åpnet som #lgauto=KODE kobler kortet, fortsetter spillet og kjører alt ----
-    async function auto(code) {
-      const tag = code.slice(0, 4);
-      ui.tab = 'gjeng'; draw();
-      document.title = '⏳ ' + tag + ' – gjengen';
-      log('Kort ' + tag + ': kobler til …');
-      for (let k = 0; k < 120 && !(typeof restoreDialog === 'function' && typeof gPost === 'function' && typeof skyPull === 'function'); k++) await sleep(500);
-      if (store.get('cardCode', '') !== code) {
-        // en vanlig (ikke-privat) fane holder ditt eget kort; å bytte der ville koble det fra
-        if (store.get('cardCode', '') && root.dataset.lggIncog !== '1' && !confirm(`Denne fanen er koblet til et annet spillerkort.\nBytte til ${tag} her? Gjør det bare i et privat vindu.`)) return log('Avbrutt');
-        restoreDialog(code);
-        for (let k = 0; k < 40 && !document.querySelector('#kIn'); k++) await sleep(250);
-        for (let k = 0; k < 12 && store.get('cardCode', '') !== code; k++) { const g = document.querySelector('#kGo'); if (g && !g.disabled) g.click(); await sleep(1500) }
-        if (store.get('cardCode', '') !== code) { document.title = '❌ ' + tag; return log('Fikk ikke koblet kortet') }
-        await sleep(3000);
-      }
-      // Imperiet først: der er figuren oftest sterkest og har mest penger til tributt og salg.
-      for (let k = 0; k < 20 && !inGame(); k++) {
-        await settle(10);
-        if (!store.get('save', null) && !store.get('saveI', null)) { await skyPull('card'); await sleep(2000); continue }
-        if ($('#title').hidden) { await sleep(1500); continue }
-        if (impSaved()) impResume(); else if (loadSave()) resumeGame(); else break;
-        await sleep(1500);
-      }
-      if (!inGame()) { document.title = '❌ ' + tag; return log('Fant ikke noe spill på kortet') }
-      await start('alt');
-      try { saveGame() } catch (_) {}
-      try { await skyPush(S && S.imp ? 'saveI' : 'save'); await skyPush('prof') } catch (_) {}
-      document.title = '✅ ' + tag + ' – ferdig';
-      log('Ferdig – du kan lukke fanen');
-    }
 
     const boot = () => {
       if (!(document.body && typeof S !== 'undefined')) return setTimeout(boot, 500);
       mount();
-      const m = /lgauto=([A-Z0-9]{12})/.exec(location.hash);
-      if (m) { history.replaceState(null, '', location.pathname + location.search); auto(m[1]) }
     };
     boot();
   }
