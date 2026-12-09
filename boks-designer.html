@@ -4,81 +4,329 @@
 <meta charset="utf-8">
 <title>Boks-designer — lær å lage flytende bokser</title>
 <style>
-  body{background:#1a1a2e;color:#e8e8e8;font:14px/1.5 'IBM Plex Mono',monospace;margin:0;padding:24px}
-  h1{color:#ffe600;font-size:18px} p{color:#9aa3b5;max-width:640px}
-  #wrap{display:flex;gap:32px;flex-wrap:wrap;align-items:flex-start}
-  #ctl{width:300px}
-  label{display:block;margin:10px 0 2px;color:#bbb;font-size:12px}
-  input[type=range]{width:100%} input[type=color]{width:44px;height:24px;padding:0;border:0;background:none;vertical-align:middle}
+  body{background:#12121c;color:#e8e8e8;font:13px/1.5 'IBM Plex Mono',monospace;margin:0;padding:20px 24px}
+  h1{color:#ffe600;font-size:17px;margin:0 0 4px} p{color:#9aa3b5;max-width:700px}
   code{background:#000;padding:1px 5px;border-radius:3px;color:#ffe600}
-  /* Forhåndsvisningen er en EKTE flytende boks — samme oppskrift som bot-panelet */
-  #boks{position:relative;width:232px;background:#111;border:2px solid #ffe600;color:#e8e8e8;
-        font:11px/1.3 'IBM Plex Mono',monospace;box-shadow:0 4px 18px #000a;border-radius:0}
-  #boks .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:#1d1d1d}
+  #wrap{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start;margin-top:12px}
+  #ctl{width:330px;max-height:88vh;overflow-y:auto;padding-right:6px}
+  fieldset{border:1px solid #2c2c3e;border-radius:8px;margin:0 0 10px;padding:8px 10px 10px}
+  legend{color:#ffe600;font-size:12px;padding:0 6px}
+  label{display:block;margin:8px 0 1px;color:#9fb;font-size:11px;color:#bbb}
+  .rad{display:flex;gap:8px;align-items:center;margin:3px 0}
+  .rad label{margin:0;flex:1}
+  input[type=range]{width:160px;accent-color:#ffe600}
+  input[type=color]{width:40px;height:22px;padding:0;border:0;background:none;vertical-align:middle;cursor:pointer}
+  input[type=text],select{background:#000;color:#eee;border:1px solid #444;border-radius:4px;padding:3px 6px;font:12px monospace}
+  input[type=checkbox],input[type=radio]{accent-color:#ffe600}
+  .verdi{color:#ffe600;float:right}
+  #presets button{margin:2px 4px 2px 0;padding:5px 8px;border:1px solid #555;background:#1e1e2c;color:#eee;border-radius:5px;cursor:pointer;font:11px monospace}
+  #presets button:hover{border-color:#ffe600;color:#ffe600}
+  #scen{position:relative;width:620px;height:560px;background:#14141f;border:1px solid #2c2c3e;border-radius:8px;overflow:hidden}
+  #scen .fb-topp{height:30px;background:#0d0d14;border-bottom:1px solid #26263a;display:flex;align-items:center;gap:14px;padding:0 12px;color:#667;font-size:11px}
+  #scen .fb-kropp{padding:18px;color:#3d3d52;font-size:12px;line-height:2}
+  /* Forhåndsvisningen er en EKTE flytende boks — samme oppskrift som bot-panelet.
+     Inne i scenen bruker vi absolute, i spillet ville det vært fixed. */
+  #boks{position:absolute;width:232px;background:#111;border:2px solid #ffe600;color:#e8e8e8;
+        font:11px/1.3 'IBM Plex Mono',monospace;box-shadow:0 4px 18px #000a;border-radius:0;overflow:hidden}
+  #boks .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:#1d1d1d;cursor:default}
   #boks .hd b{flex:1;color:#ffe600} #boks .dot{width:8px;height:8px;border-radius:50%;background:#3f3}
   #boks .bd{padding:6px 8px 8px}
   #boks .row{display:flex;gap:6px;margin:6px 0}
   #boks button{flex:1;font:700 11px 'IBM Plex Mono',monospace;padding:5px 3px;border:0;cursor:pointer;background:#2a2a2a;color:#eee}
   #boks button.main{background:#ffe600;color:#000}
   #boks .lg{color:#9aa3b5;font-size:11px;border-top:1px solid #333;padding-top:4px;margin-top:4px}
-  #css{width:100%;height:170px;background:#000;color:#9fe29f;border:1px solid #444;font:11px monospace;margin-top:14px}
-  #kop{margin-top:6px;width:100%;padding:8px;background:#ffe600;border:0;font-weight:700;cursor:pointer}
+  #utdata{width:620px;margin-top:10px}
+  textarea{width:100%;background:#000;color:#9fe29f;border:1px solid #444;font:11px monospace;box-sizing:border-box}
+  #css{height:230px} #js{height:90px;display:none}
+  #knapper button{margin:6px 4px 0 0;padding:8px 12px;border:0;font-weight:700;cursor:pointer;border-radius:5px}
+  #kop{background:#ffe600} #nullst{background:#333;color:#eee} #hjel{background:#1e293b;color:#9fd}
+  #hjelp{display:none;background:#000;color:#cde;border:1px solid #345;border-radius:6px;padding:10px 14px;margin-top:8px;font-size:12px;line-height:1.7}
 </style>
 </head>
 <body>
 <h1>🎛 Boks-designer</h1>
 <p>En flytende boks er bare <b>4 ingredienser</b>: <code>position:fixed</code> (henger fast i hjørnet),
-<code>z-index</code> (ligger over spillet), en <code>&lt;div&gt;</code> med innhold, og <code>onclick</code>
-på knappene. Bredde er <code>width</code> — resten er pynt. Drag i glidene, se boksen til høyre,
-trykk «Kopier CSS» når du er fornøyd.</p>
+<code>z-index</code> (ligger over spillet), en <code>&lt;div&gt;</code> med innhold og <code>onclick</code>
+på knappene. Nedenfor kan du røre ved <b>alt</b> — hver glider merkes i CSS-en til høyre. Boksen befinner
+seg i et falskt spillbilde så du ser plasseringen ekte.</p>
 <div id="wrap">
   <div id="ctl">
-    <label>Bredde: <span id="vB"></span>px</label><input type="range" id="bredde" min="150" max="420" value="232">
-    <label>Skriftstørrelse: <span id="vF"></span>px</label><input type="range" id="font" min="9" max="16" value="11">
-    <label>Avrunding (radius): <span id="vR"></span>px</label><input type="range" id="radius" min="0" max="16" value="0">
-    <label>Bakgrunn <input type="color" id="bakgrunn" value="#111111">
-          Kant <input type="color" id="kant" value="#ffe600">
-          Toppfelt <input type="color" id="topp" value="#1d1d1d"></label>
-    <label>Gjennomsiktighet: <span id="vO"></span>%</label><input type="range" id="opas" min="50" max="100" value="100">
-    <textarea id="css" readonly></textarea>
-    <button id="kop">📋 Kopier CSS</button>
+    <fieldset><legend>📦 Form &amp; størrelse</legend>
+      <label>Bredde <span class="verdi" id="v_bredde"></span></label><input type="range" data-k="bredde" min="150" max="500" value="232">
+      <label>Polstring (inni) <span class="verdi" id="v_pad"></span></label><input type="range" data-k="pad" min="0" max="20" value="7">
+      <label>Avrunding <span class="verdi" id="v_radius"></span></label><input type="range" data-k="radius" min="0" max="26" value="0">
+      <label>Kantbredde <span class="verdi" id="v_kantb"></span></label><input type="range" data-k="kantb" min="0" max="10" value="2">
+      <label>Kantstil
+        <select data-k="kants"><option>solid</option><option>dashed</option><option>dotted</option><option>double</option></select></label>
+    </fieldset>
+    <fieldset><legend>🎨 Farger</legend>
+      <label>Bakgrunn <input type="color" data-k="bakgrunn" value="#111111"></label>
+      <div class="rad"><input type="checkbox" data-k="grad"><label>Gradient (to farger)</label></div>
+      <label>Grad. farge 2 <input type="color" data-k="bakgrunn2" value="#1e1e38"></label>
+      <label>Grad. vinkel <span class="verdi" id="v_gradv"></span></label><input type="range" data-k="gradv" min="0" max="360" value="135">
+      <label>Kantfarge <input type="color" data-k="kant" value="#ffe600"></label>
+      <label>Toppfelt <input type="color" data-k="topp" value="#1d1d1d"></label>
+      <label>Tittelfarge <input type="color" data-k="tittelf" value="#ffe600"></label>
+      <label>Tekstfarge <input type="color" data-k="tekstf" value="#e8e8e8"></label>
+      <label>Knappfarge <input type="color" data-k="knappf" value="#2a2a2a"></label>
+      <label>Knapp-tekst <input type="color" data-k="knappt" value="#eeeeee"></label>
+      <label>Hovedknapp <input type="color" data-k="hovedf" value="#ffe600"></label>
+      <label>Loggfarge <input type="color" data-k="loggf" value="#9aa3b5"></label>
+    </fieldset>
+    <fieldset><legend>🔤 Tekst</legend>
+      <label>Skriftstørrelse <span class="verdi" id="v_font"></span></label><input type="range" data-k="font" min="8" max="18" value="11">
+      <label>Skrifttype
+        <select data-k="familie">
+          <option value="'IBM Plex Mono',monospace">IBM Plex Mono</option>
+          <option value="monospace">System monospace</option>
+          <option value="Arial, sans-serif">Arial</option>
+          <option value="Verdana, sans-serif">Verdana</option>
+          <option value="Georgia, serif">Georgia</option>
+          <option value="'Comic Sans MS', cursive">Comic Sans</option>
+          <option value="system-ui, sans-serif">System-ui</option>
+        </select></label>
+      <div class="rad"><input type="checkbox" data-k="fet" checked><label>Fet skrift</label></div>
+      <div class="rad"><input type="checkbox" data-k="versaler"><label>STORE BOKSTAVER</label></div>
+      <label>Linjeavstand <span class="verdi" id="v_linje"></span></label><input type="range" data-k="linje" min="10" max="24" value="13">
+      <label>Bokstavavstand <span class="verdi" id="v_bokstav"></span></label><input type="range" data-k="bokstav" min="0" max="4" value="0">
+      <label>Tekstglød <span class="verdi" id="v_tekstgl"></span></label><input type="range" data-k="tekstgl" min="0" max="8" value="0">
+    </fieldset>
+    <fieldset><legend>✨ Effekter</legend>
+      <label>Gjennomsiktighet <span class="verdi" id="v_opas"></span></label><input type="range" data-k="opas" min="50" max="100" value="100">
+      <label>Skygge X <span class="verdi" id="v_sx"></span></label><input type="range" data-k="sx" min="-20" max="20" value="0">
+      <label>Skygge Y <span class="verdi" id="v_sy"></span></label><input type="range" data-k="sy" min="-20" max="20" value="4">
+      <label>Skygge-blur <span class="verdi" id="v_sblur"></span></label><input type="range" data-k="sblur" min="0" max="40" value="18">
+      <label>Skyggefarge <input type="color" data-k="sfarge" value="#000000"></label>
+      <label>Glød rundt kanten <span class="verdi" id="v_glow"></span></label><input type="range" data-k="glow" min="0" max="30" value="0">
+      <label>Bakgrunnsblur (mørklegging bak) <span class="verdi" id="v_blur"></span></label><input type="range" data-k="blur" min="0" max="12" value="0">
+      <div class="rad"><input type="checkbox" data-k="hover"><label>Løft boksen ved mus-over</label></div>
+      <div class="rad"><input type="checkbox" data-k="puls"><label>Pulserende glød</label></div>
+    </fieldset>
+    <fieldset><legend>📍 Plassering (i spillet)</legend>
+      <div class="rad">
+        <input type="radio" name="hj" data-k="hjorne" value="nv" id="h_nv"><label for="h_nv">↖ nede-venstre</label>
+        <input type="radio" name="hj" data-k="hjorne" value="nh" id="h_nh" checked><label for="h_nh">↗ nede-høyre</label>
+      </div>
+      <div class="rad">
+        <input type="radio" name="hj" data-k="hjorne" value="ov" id="h_ov"><label for="h_ov">⇖ oppe-venstre</label>
+        <input type="radio" name="hj" data-k="hjorne" value="oh" id="h_oh"><label for="h_oh">⇗ oppe-høyre</label>
+      </div>
+      <label>Avstand X <span class="verdi" id="v_offx"></span></label><input type="range" data-k="offx" min="0" max="200" value="10">
+      <label>Avstand Y <span class="verdi" id="v_offy"></span></label><input type="range" data-k="offy" min="0" max="200" value="10">
+      <label>z-index (jo høyere, jo lenger fram) <span class="verdi" id="v_z"></span></label>
+      <input type="range" data-k="z" min="10" max="2147483647" value="2147483647" step="10">
+    </fieldset>
+    <fieldset><legend>🧱 Toppfelt</legend>
+      <div class="rad"><input type="checkbox" data-k="vistopp" checked><label>Vis toppfelt</label></div>
+      <label>Tittel <input type="text" data-k="tittel" value="MIN BOKS" size="12"></label>
+      <div class="rad"><input type="checkbox" data-k="prik" checked><label>Vis statusprikk</label></div>
+    </fieldset>
+    <fieldset><legend>🤸 Atferd (JavaScript)</legend>
+      <div class="rad"><input type="checkbox" data-k="drabar"><label>Dra i toppfeltet for å flytte</label></div>
+      <div class="rad"><input type="checkbox" data-k="folde"><label>«–» knappen folder boksen sammen</label></div>
+      <div class="rad"><input type="checkbox" data-k="klikk"><label>Knappene skriver til loggen</label></div>
+    </fieldset>
+    <fieldset id="presets"><legend>⚡ Faste drakter</legend>
+      <button data-p="lgbot">lgBot-gul</button><button data-p="neon">Neon-grønn</button>
+      <button data-p="rosa">Rosa kawaii</button><button data-p="mini">Minimal hvit</button>
+      <button data-p="mork">Glød mørk</button><button data-p="rund">Pill</button>
+    </fieldset>
   </div>
   <div>
-    <div id="boks">
-      <div class="hd"><span class="dot"></span><b>MIN BOKS</b><span>–</span></div>
-      <div class="bd">
-        <div class="row"><button class="main">▶ SPILL</button></div>
-        <div class="row"><button>☀ 1 DAG</button><button>🌙 1 UKE</button></div>
-        <div class="row"><button>📰 UKENS</button><button>🎰 PUMP</button></div>
-        <div class="lg">Slik ser boksen ut med tallene dine.<br>Knappene gjør ingenting her — dette er bare designen.</div>
+    <div id="scen">
+      <div class="fb-topp"><b>LOPEGUTTEN</b><span>Kasse</span><span>Bydeler</span><span>Gjeng</span><span>Rank</span></div>
+      <div class="fb-kropp">Her skulle spillet vært.<br>Boksen henger over — akkurat som<br><code>position:fixed</code> lover.<br><br>Prøv glidene til venstre.</div>
+      <div id="boks">
+        <div class="hd"><span class="dot"></span><b>MIN BOKS</b><span class="fold">–</span></div>
+        <div class="bd">
+          <div class="row"><button class="main">▶ SPILL</button></div>
+          <div class="row"><button>☀ 1 DAG</button><button>🌙 1 UKE</button></div>
+          <div class="row"><button>📰 UKENS</button><button>🎰 PUMP</button></div>
+          <div class="lg">Slik ser boksen ut med tallene dine.<br>Knappene gjør ingenting her — dette er bare designen.</div>
+        </div>
+      </div>
+    </div>
+    <div id="utdata">
+      <textarea id="css" readonly></textarea>
+      <textarea id="js" readonly></textarea>
+      <div id="knapper">
+        <button id="kop">📋 Kopier CSS</button><button id="nullst">↩ Tilbakestill</button>
+        <button id="hjel">❓ Hva betyr ordene?</button>
+      </div>
+      <div id="hjelp">
+        <b>position:fixed</b> — boksen henger fast i skjermen, ikke på siden (ruller du, står den i ro).<br>
+        <b>z-index</b> — rekkefølgen bokser ligger i. Større tall ligger oppå. 2147483647 er maks og vinner alltid.<br>
+        <b>border-radius</b> — avrundede hjørner, i px.<br>
+        <b>box-shadow</b> — skygge: X-forskyvning Y-forskyvning blur farge. Andre tall med farge gir «glød».<br>
+        <b>backdrop-filter:blur</b> — gjer alt bak boksen uklart (ser kult med gjennomsiktighet).<br>
+        <b>linear-gradient</b> — fargeovergang mellom to farger i en vinkel.<br>
+        <b>opacity</b> — gjennomsiktighet, 1 = helt solid.<br>
+        <b>:hover</b> — stilen som gjelder mens musen er over elementet.<br>
+        <b>@keyframes</b> — en animasjon (her: gløden pulserer).
       </div>
     </div>
   </div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
+const B = $('boks'), HD = B.querySelector('.hd'), BD = B.querySelector('.bd');
 const hex2a = (h, o) => { const n = parseInt(h.slice(1), 16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${o/100})`; };
-function tegn() {
-  const b = $('bredde').value, f = $('font').value, r = $('radius').value,
-        bak = $('bakgrunn').value, kant = $('kant').value, topp = $('topp').value, o = $('opas').value;
-  $('vB').textContent = b; $('vF').textContent = f; $('vR').textContent = r; $('vO').textContent = o;
-  const s = $('boks').style;
-  s.width = b + 'px'; s.fontSize = f + 'px'; s.borderRadius = r + 'px';
-  s.borderColor = kant; s.background = hex2a(bak, o);
-  $('boks').querySelector('.hd').style.background = topp;
-  $('boks').querySelectorAll('button').forEach(x => { if (!x.classList.contains('main')) x.style.fontSize = f + 'px' });
-  $('css').value =
-`#minBoks{position:fixed;right:10px;bottom:10px;z-index:2147483647;
-  width:${b}px;background:${hex2a(bak,o)};color:#e8e8e8;
-  border:2px solid ${kant};border-radius:${r}px;
-  font:${f}px/1.3 'IBM Plex Mono',monospace;box-shadow:0 4px 18px #000a}
-#minBoks .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:${topp}}
-#minBoks .row{display:flex;gap:6px;margin:6px 0}
-#minBoks button{flex:1;padding:5px 3px;border:0;cursor:pointer;background:#2a2a2a;color:#eee}`;
+
+const DEF = {
+  bredde:232, pad:7, radius:0, kantb:2, kants:'solid',
+  bakgrunn:'#111111', grad:false, bakgrunn2:'#1e1e38', gradv:135,
+  kant:'#ffe600', topp:'#1d1d1d', tittelf:'#ffe600', tekstf:'#e8e8e8',
+  knappf:'#2a2a2a', knappt:'#eeeeee', hovedf:'#ffe600', loggf:'#9aa3b5',
+  font:11, familie:"'IBM Plex Mono',monospace", fet:true, versaler:false,
+  linje:13, bokstav:0, tekstgl:0,
+  opas:100, sx:0, sy:4, sblur:18, sfarge:'#000000', glow:0, blur:0, hover:false, puls:false,
+  hjorne:'nh', offx:10, offy:10, z:2147483647,
+  vistopp:true, tittel:'MIN BOKS', prik:true,
+  drabar:false, folde:false, klikk:false
+};
+let S = JSON.parse(JSON.stringify(DEF));
+try { const l = localStorage.getItem('boksDes'); if (l) S = Object.assign(S, JSON.parse(l)); } catch (_) {}
+
+// PRESETS: delmengder som legges over standardverdiene
+const P = {
+  lgbot:{}, // standarden
+  neon:{kant:'#39ff14',tittelf:'#39ff14',bakgrunn:'#04140a',topp:'#0a2a12',glow:14,puls:true,hovedf:'#39ff14',knappf:'#0d2f16',loggf:'#7fdca4',tekstf:'#c9ffd9'},
+  rosa:{kant:'#ff6ec7',tittelf:'#ff9ede',bakgrunn:'#2b1220',bakgrunn2:'#4a1c36',grad:true,topp:'#3a1730',radius:18,hovedf:'#ff6ec7',knappf:'#3f1d33',loggf:'#e39dc8',glow:10},
+  mini:{kant:'#cccccc',tittelf:'#000000',bakgrunn:'#ffffff',topp:'#f2f2f2',hovedf:'#111111',knappt:'#111111',knappf:'#e8e8e8',loggf:'#666666',tekstf:'#222222',sblur:6,sx:0,sy:2},
+  mork:{kant:'#7c6cff',tittelf:'#a99cff',bakgrunn:'#0b0b16',bakgrunn2:'#181833',grad:true,topp:'#12122a',radius:10,glow:18,puls:true,hovedf:'#7c6cff',knappf:'#1c1c36',opas:92,blur:4,loggf:'#8f8fc9'},
+  rund:{radius:26,kantb:1,glow:6,kant:'#00d9ff',hovedf:'#00d9ff',bakgrunn:'#0e1a22',topp:'#12242e',tittelf:'#7ce8ff',knappf:'#16303c',loggf:'#79b8cc'}
+};
+
+const inps = [...document.querySelectorAll('[data-k]')];
+function les(k){ const el = inps.find(i => i.dataset.k === k && (i.type !== 'radio' || i.checked)); return el ? (el.type === 'checkbox' ? el.checked : el.value) : S[k]; }
+function sett(k,v){ const el = inps.find(i => i.dataset.k === k && (i.type !== 'radio' || i.value === v || i.type !== 'radio'));
+  for (const i of inps) if (i.dataset.k === k) { if (i.type === 'radio') i.checked = (i.value === v); else if (i.type === 'checkbox') i.checked = !!v; else i.value = v; } }
+
+function plassering(){
+  const { hjorne:x, offx:X, offy:Y } = S;
+  const s = {};
+  if (x === 'nv') { s.left = X + 'px'; s.bottom = Y + 'px' }
+  else if (x === 'nh') { s.right = X + 'px'; s.bottom = Y + 'px' }
+  else if (x === 'ov') { s.left = X + 'px'; s.top = Y + 'px' }
+  else { s.right = X + 'px'; s.top = Y + 'px' }
+  return s;
 }
-for (const id of ['bredde','font','radius','bakgrunn','kant','topp','opas']) $(id).oninput = tegn;
-tegn();
+function posCss(){
+  const { hjorne:x, offx:X, offy:Y } = S;
+  const a = x[0] === 'o' ? 'top' : 'bottom', b = x[1] === 'v' ? 'left' : 'right';
+  return `${b}:${X}px;${a}:${Y}px;`;
+}
+
+function tegn(){
+  for (const k in S) S[k] = les(k);
+  localStorage.setItem('boksDes', JSON.stringify(S));
+  // verdier ved glidene
+  for (const el of inps) { const v = $('v_' + el.dataset.k); if (v) v.textContent = el.value }
+  const s = B.style, f = S.font + 'px/' + (S.linje/10) + ' ' + S.familie;
+  Object.assign(s, plassering());
+  s.width = S.bredde + 'px'; s.padding = S.pad + 'px';
+  s.borderRadius = S.radius + 'px';
+  s.border = S.kantb + 'px ' + S.kants + ' ' + S.kant;
+  s.color = S.tekstf; s.font = f; s.letterSpacing = S.bokstav + 'px';
+  s.fontWeight = S.fet ? 700 : 400;
+  s.background = S.grad ? `linear-gradient(${S.gradv}deg,${S.bakgrunn},${S.bakgrunn2})` : S.bakgrunn;
+  s.opacity = S.opas / 100;
+  const sk = `${S.sx}px ${S.sy}px ${S.sblur}px ${hex2a(S.sfarge, 70)}`;
+  s.boxShadow = S.glow > 0 ? sk + `,0 0 ${S.glow}px ${S.kant}` : sk;
+  s.backdropFilter = s.webkitBackdropFilter = S.blur > 0 ? `blur(${S.blur}px)` : 'none';
+  s.textShadow = S.tekstgl > 0 ? `0 0 ${S.tekstgl}px ${S.tittelf}` : 'none';
+  s.zIndex = S.z;
+  // toppfelt
+  HD.style.display = S.vistopp ? 'flex' : 'none';
+  HD.style.background = S.topp; HD.style.borderRadius = S.radius ? (S.radius - 2) + 'px ' + (S.radius - 2) + 'px 0 0' : '0';
+  const ti = HD.querySelector('b'); ti.style.color = S.tittelf; ti.textContent = S.versaler ? S.tittel.toUpperCase() : S.tittel;
+  HD.querySelector('.dot').style.display = S.prik ? '' : 'none';
+  HD.querySelector('.fold').style.display = S.folde ? '' : 'none';
+  HD.style.cursor = S.drabar ? 'move' : (S.folde ? 'pointer' : 'default');
+  // brød + knapper + logg
+  BD.querySelectorAll('.row').forEach(r => r.style.gap = '6px');
+  for (const b of BD.querySelectorAll('button')) {
+    const hoved = b.classList.contains('main');
+    b.style.font = `${S.fet ? 700 : 400} ${S.font}px ` + S.familie;
+    b.style.background = hoved ? S.hovedf : S.knappf;
+    b.style.color = hoved ? '#000' : S.knappt;
+    b.style.borderRadius = Math.min(S.radius, 14) + 'px';
+    b.style.textTransform = S.versaler ? 'uppercase' : 'none';
+    b.style.letterSpacing = S.bokstav + 'px';
+  }
+  const lg = BD.querySelector('.lg'); lg.style.color = S.loggf;
+  lg.style.borderTopColor = S.kant + '44';
+  // hover/puls via <style>
+  let extra = '';
+  if (S.hover) extra += `#boks:hover{transform:translateY(-3px);box-shadow:${sk},0 0 ${Math.max(S.glow,8)}px ${S.kant}}\n`;
+  if (S.puls) extra += `@keyframes puls{0%,100%{box-shadow:${sk},0 0 ${S.glow}px ${S.kant}}50%{box-shadow:${sk},0 0 ${S.glow + 8}px ${S.kant}}}\n#boks{animation:puls 1.6s infinite}\n`;
+  $('stil-extra').textContent = extra;
+  // ---- CSS-utdata ----
+  const bak = S.grad ? `linear-gradient(${S.gradv}deg,${S.bakgrunn},${S.bakgrunn2})` : S.bakgrunn;
+  const sh = S.glow > 0 ? `${sk},0 0 ${S.glow}px ${S.kant}` : sk;
+  $('css').value =
+`/* Boksen — hengende fast i hjørnet over spillet */
+#minBoks{position:fixed;${posCss()}z-index:${S.z};
+  width:${S.bredde}px;padding:${S.pad}px;
+  background:${bak};color:${S.tekstf};
+  border:${S.kantb}px ${S.kants} ${S.kant};border-radius:${S.radius}px;
+  font:${S.fet ? 700 : 400} ${S.font}px/${S.linje/10} ${S.familie};letter-spacing:${S.bokstav}px;
+  opacity:${S.opas/100};box-shadow:${sh};${S.blur > 0 ? `\n  backdrop-filter:blur(${S.blur}px);` : ''}${S.tekstgl > 0 ? `\n  text-shadow:0 0 ${S.tekstgl}px ${S.tittelf};` : ''}}
+/* Toppfeltet med tittel og statusprikk */
+#minBoks .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:${S.topp};cursor:${S.drabar ? 'move' : 'default'}}
+#minBoks .hd b{flex:1;color:${S.tittelf}}
+#minBoks .dot{width:8px;height:8px;border-radius:50%;background:#3f3}
+/* Innhold og knapper */
+#minBoks .bd{padding:6px 8px 8px}
+#minBoks .row{display:flex;gap:6px;margin:6px 0}
+#minBoks button{flex:1;padding:5px 3px;border:0;cursor:pointer;border-radius:${Math.min(S.radius,14)}px;
+  background:${S.knappf};color:${S.knappt};font:${S.fet ? 700 : 400} ${S.font}px ${S.familie}}
+#minBoks button.main{background:${S.hovedf};color:#000}
+#minBoks .lg{color:${S.loggf};border-top:1px solid ${S.kant}44;padding-top:4px;margin-top:4px}${extra.length ? '\n' + extra.trimEnd() : ''}`;
+  // ---- valgfri JS ----
+  const js = [];
+  if (S.drabar) js.push(
+`// Dra i toppfeltet for å flytte boksen
+const b = document.querySelector('#minBoks'), h = b.querySelector('.hd');
+let dx, dy;
+h.addEventListener('mousedown', e => {
+  dx = e.clientX - b.offsetLeft; dy = e.clientY - b.offsetTop;
+  const mv = ev => { b.style.left = ev.clientX - dx + 'px'; b.style.top = ev.clientY - dy + 'px';
+                     b.style.right = 'auto'; b.style.bottom = 'auto' };
+  const opp = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', opp) };
+  document.addEventListener('mousemove', mv); document.addEventListener('mouseup', opp);
+});`);
+  if (S.folde) js.push(
+`// «–» knappen folder innholdet sammen
+const fold = document.querySelector('#minBoks .fold'), bd = document.querySelector('#minBoks .bd');
+fold.addEventListener('click', () => bd.style.display = bd.style.display === 'none' ? '' : 'none');`);
+  if (S.klikk) js.push(
+`// Knappene reagerer (her: skriver til konsollen — i boten gjør de ekte ting)
+document.querySelector('#minBoks').addEventListener('click', e => {
+  if (e.target.tagName === 'BUTTON') console.log('klikk:', e.target.textContent);
+});`);
+  $('js').value = js.join('\n\n');
+  $('js').style.display = js.length ? 'block' : 'none';
+}
+
+// dra/folde/klikk i forhåndsvisningen (alltid på så du kan prøve)
+let drag = null;
+HD.addEventListener('mousedown', e => { drag = { dx: e.clientX - B.offsetLeft, dy: e.clientY - B.offsetTop }; e.preventDefault() });
+document.addEventListener('mousemove', e => { if (!drag) return; B.style.left = e.clientX - drag.dx + 'px'; B.style.top = e.clientY - drag.dy + 'px'; B.style.right = 'auto'; B.style.bottom = 'auto' });
+document.addEventListener('mouseup', () => drag = null);
+HD.querySelector('.fold').addEventListener('click', () => BD.style.display = BD.style.display === 'none' ? '' : 'none');
+B.addEventListener('click', e => { if (e.target.tagName === 'BUTTON') { const l = BD.querySelector('.lg').textContent = '▶ du trykkte: ' + e.target.textContent; setTimeout(tegn, 900) } });
+
+for (const el of inps) el.addEventListener('input', tegn);
+for (const b of document.querySelectorAll('#presets button')) b.onclick = () => { S = Object.assign(JSON.parse(JSON.stringify(DEF)), P[b.dataset.p]); last(S); tegn() };
+function last(x){ for (const k in x) if (k !== 'hjorne') sett(k, x[k]); sett('hjorne', x.hjorne) }
 $('kop').onclick = () => { navigator.clipboard.writeText($('css').value); $('kop').textContent = '✅ Kopiert!'; setTimeout(() => $('kop').textContent = '📋 Kopier CSS', 1200) };
+$('nullst').onclick = () => { S = JSON.parse(JSON.stringify(DEF)); last(S); tegn() };
+$('hjel').onclick = () => { const h = $('hjelp'); h.style.display = h.style.display === 'block' ? 'none' : 'block' };
+
+// holder den ekstra <style>-teksten (hover/puls)
+const stX = document.createElement('style'); stX.id = 'stil-extra'; document.head.appendChild(stX);
+last(S); tegn();
 </script>
 </body>
 </html>
