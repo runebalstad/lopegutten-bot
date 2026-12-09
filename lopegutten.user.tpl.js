@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.7.0
+// @version      2.7.1
 // @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS og PUMP. 🤝 Gjengkort: kortmeny, tributt, kamp (EV-vakt), jobb og dagens oversikt for alle kort (rød/oransje/grønn barer, klikkbare rader). 🏆 Topp: Tekst-TV-listene + send makt/gfd.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -193,13 +193,20 @@ function pageMain(SRC) {
       const x = Math.min(Math.max(0, p.x), innerWidth - box.offsetWidth), y = Math.min(Math.max(0, p.y), innerHeight - box.offsetHeight);
       Object.assign(box.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' });
     }
+    // størrelse: bredde + maks-høyde på innholdet, dras i hjørnet, huskes i lgBot.ui
+    function applyStr() {
+      const bd = q('.bd'); if (!bd) return;
+      box.style.width = (ui.w || 260) + "px";
+      bd.style.maxHeight = ui.h ? ui.h + 'px' : '';
+      bd.style.overflowY = ui.h ? 'auto' : '';
+    }
     function setMin(m) { ui.min = !!m; saveUi(); box.classList.toggle('min', ui.min); q('.mn').textContent = ui.min ? '▢' : '–'; q('.mn').title = ui.min ? 'Vis' : 'Minimer'; place() }
 
     function mount() {
       box = document.createElement('div');
       box.id = 'lgBot';
       box.innerHTML = `<style>
-        #lgBot{position:fixed;right:10px;bottom:10px;z-index:2147483647;width:232px;max-width:calc(100vw - 20px);background:#111;color:#e8e8e8;border:2px solid #ffe600;font:11px/1.3 'IBM Plex Mono',monospace;box-shadow:0 4px 18px #000a;touch-action:none}
+        #lgBot{position:fixed;right:10px;bottom:10px;z-index:2147483647;width:260px;max-width:calc(100vw - 20px);background:#111;color:#e8e8e8;border:2px solid #ffe600;font:11px/1.3 'IBM Plex Mono',monospace;box-shadow:0 4px 18px #000a;touch-action:none}
         #lgBot .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:#1d1d1d;cursor:move;user-select:none}
         #lgBot .hd b{flex:1;color:#ffe600}#lgBot .dot{width:8px;height:8px;border-radius:50%;background:#555}#lgBot.run .dot{background:#3f3;box-shadow:0 0 6px #3f3}
         #lgBot .mn{cursor:pointer;color:#bbb;padding:0 4px;font-weight:700}#lgBot .bd{padding:6px 8px 8px}
@@ -228,13 +235,15 @@ function pageMain(SRC) {
         #lgBot .kortrad b{font-size:10px;color:#888;letter-spacing:.5px;white-space:nowrap}
         #lgBot .kortvelg{flex:1;min-width:0;background:#1a1a1a;color:#eee;border:1px solid #555;padding:4px;font:11px 'IBM Plex Mono',monospace}
         #lgBot .dagens{margin-top:6px}
+        #lgBot .rz{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 0 50%,#ffe600 50% 55%,transparent 55% 65%,#ffe600 65% 70%,transparent 70% 80%,#ffe600 80% 85%,transparent 85%)}
+        #lgBot.min .rz{display:none}
         #lgBot .dagens .drad{display:flex;align-items:center;gap:4px;padding:3px 2px;cursor:pointer;border-bottom:1px solid #2a2a2a}
         #lgBot .dagens .drad:hover{background:#242424}
-        #lgBot .dagens .dnv{flex:0 0 74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
-        #lgBot .dagens .dbar{flex:1;height:9px;background:#111;border:1px solid #444;position:relative;min-width:34px}
+        #lgBot .dagens .dnv{flex:0 0 70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+        #lgBot .dagens .dbar{flex:1;height:10px;background:#111;border:1px solid #444;position:relative;min-width:30px}
         #lgBot .dagens .dbar i{position:absolute;inset:0;right:auto;display:block;height:100%}
-        #lgBot .dagens .dv{flex:0 0 30px;text-align:right;font-size:10px;color:#bbb}
-        #lgBot .dagens .dk{flex:0 0 14px;text-align:center}
+        #lgBot .dagens .dv{flex:0 0 27px;text-align:right;font-size:10px;color:#bbb}
+        #lgBot .dagens .dk{flex:0 0 15px;text-align:center}
         #lgBot .dagens .dhint{font-size:10px;color:#888;margin-top:4px}
         #lgBot .kortrad button{padding:4px 8px;background:#2a2a2a;color:#eee;border:0;cursor:pointer;font:11px 'IBM Plex Mono',monospace}
         #lgBot details{border:1px solid #333;margin:3px 0;background:#161616}
@@ -283,6 +292,7 @@ function pageMain(SRC) {
         </div>
         <div class="row"><button class="stop">■ STOPP</button></div>
         <div class="lg"></div>
+        <div class="rz" title="Dra i hjørnet for å gjøre panelet større/mind"></div>
       </div>`;
       document.body.appendChild(box);
       box.querySelectorAll('.tb').forEach(b => b.onclick = () => { ui.tab = b.dataset.t; saveUi(); draw() });
@@ -301,6 +311,19 @@ function pageMain(SRC) {
         hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
       });
       addEventListener('resize', place);
+      // dra i nedre høyre hjørne for å endre størrelsen
+      const rz = q('.rz');
+      rz.addEventListener('pointerdown', e => {
+        e.preventDefault(); rz.setPointerCapture(e.pointerId);
+        const r = box.getBoundingClientRect(), sw = r.width, sh = q('.bd').scrollHeight, sx = e.clientX, sy = e.clientY;
+        const mv = ev => {
+          ui.w = Math.round(Math.min(Math.max(190, sw + ev.clientX - sx), Math.min(620, innerWidth - 20)));
+          ui.h = Math.round(Math.min(Math.max(140, sh + ev.clientY - sy), innerHeight - 60));
+          applyStr(); place();
+        };
+        const up = () => { rz.removeEventListener('pointermove', mv); rz.removeEventListener('pointerup', up); rz.removeEventListener('pointercancel', up); saveUi() };
+        rz.addEventListener('pointermove', mv); rz.addEventListener('pointerup', up); rz.addEventListener('pointercancel', up);
+      });
       setMin(ui.min); draw(); setInterval(draw, 3000);
       // gjeng-linjen (respekt/bydeler/selgere): hent hvert 60. sekund når et spill står og boten er stille
       setInterval(async () => {
@@ -735,13 +758,14 @@ function pageMain(SRC) {
       }
       if (!inGame()) { document.title = '❌ ' + tag; return log('Fant ikke noe spill på kortet') }
       document.title = '✅ ' + tag + ' – klar';
-      place(); draw(); // panelet hopper til dette kortets huskede hjørne
+      applyStr(); place(); draw(); // panelet hopper til dette kortets huskede hjørne
       log('Kortet er lastet — kjører IKKE av seg selv. ⭐ Alt = hele gjengrunden.');
     }
 
     const boot = () => {
       if (!(document.body && typeof S !== 'undefined')) return setTimeout(boot, 500);
       mount();
+      try { applyStr(); place() } catch (_) {}
       const m = /lgauto=([A-Z0-9]{12})/.exec(location.hash);
       if (m) { history.replaceState(null, '', location.pathname + location.search); lastKort(m[1]) }
     };
