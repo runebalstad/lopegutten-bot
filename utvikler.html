@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<title>🛠 Utvikler — lopegutten-bot</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#ccc;margin:0;font:13px 'IBM Plex Mono',monospace;height:100vh;display:flex;flex-direction:column}
+  button{font:12px 'IBM Plex Mono',monospace;background:#26263a;color:#eee;border:1px solid #3a3a55;border-radius:4px;padding:6px 10px;cursor:pointer}
+  button:hover{background:#33334d}
+  button.main{background:#ffe600;color:#000;font-weight:700}
+  input{font:12px 'IBM Plex Mono',monospace;background:#0d0d15;color:#eee;border:1px solid #33334d;border-radius:4px;padding:5px 8px}
+  header{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #26263a;background:#181826}
+  header .navn{color:#ffe600;font-weight:700}
+  main{flex:1;display:flex;min-height:0}
+  nav{width:250px;border-right:1px solid #26263a;display:flex;flex-direction:column;min-height:0}
+  nav input{margin:8px}
+  #filliste{flex:1;overflow:auto;padding:0 8px 8px}
+  .dir{color:#6f7;border-bottom:1px solid #222;margin-top:6px;padding:2px 0;font-size:11px}
+  .fil{display:flex;gap:6px;padding:3px 2px 3px 10px;cursor:pointer;border-radius:3px;font-size:12px}
+  .fil:hover,.fil.sel{background:#26263a}
+  .fil .sz{margin-left:auto;color:#556;font-size:10px}
+  section{flex:1;display:flex;flex-direction:column;min-height:0;padding:8px 10px;gap:6px}
+  #edTopp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #edNavn{color:#ffe600;margin-right:auto}
+  #editor{flex:1;display:flex;min-height:0;border:1px solid #33334d;border-radius:4px;overflow:hidden;background:#0d0d15}
+  #gutter{margin:0;padding:6px 6px 6px 10px;color:#445;background:#10101a;text-align:right;user-select:none;overflow:hidden;font:12px/18px 'IBM Plex Mono',monospace;min-width:44px}
+  #ta{flex:1;border:0;outline:none;resize:none;background:#0d0d15;color:#ddd;padding:6px 10px;font:12px/18px 'IBM Plex Mono',monospace;white-space:pre;overflow:auto}
+  #status{color:#7c7;font-size:12px;min-height:16px}
+  #feil{color:#f88;font-size:12px;white-space:pre-wrap}
+  #grepRad{display:flex;gap:6px;align-items:center}
+  #fGrep{flex:1}
+  #grepListe{max-height:180px;overflow:auto;font-size:12px;border-top:1px solid #222;padding-top:4px}
+  .treff{padding:2px 4px;cursor:pointer;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .treff:hover{background:#26263a}
+  .treff .sti{color:#ffe600}
+  .treff .linje{color:#556;margin:0 6px}
+  #forklar{white-space:pre-wrap;background:#0d0d15;border:1px solid #33334d;border-radius:4px;padding:8px;font-size:11px;overflow:auto;flex:1;display:none}
+  .fk{color:#e6b800}
+  .nr{color:#556}
+  aside{position:fixed;right:10px;top:44px;bottom:10px;width:420px;background:#181826;border:1px solid #3a3a55;border-radius:6px;padding:12px;overflow:auto;display:none;z-index:5}
+  aside h3{margin:10px 0 4px;color:#ffe600;font-size:12px}
+  aside code{color:#9fd;background:#0d0d15;padding:1px 4px;border-radius:3px;display:inline-block;margin:1px 0}
+  aside .x{float:right}
+</style>
+</head>
+<body>
+<header>
+  <button id="bMappe" class="main">📂 Velg mappe</button>
+  <span class="navn" id="stMappe">ingen mappe valgt</span>
+  <button id="bHjelp">❓ Hjelp / kommandoer</button>
+</header>
+<main>
+  <nav>
+    <input id="fFilter" placeholder="filtrer filer …">
+    <div id="filliste"></div>
+  </nav>
+  <section>
+    <div id="edTopp" hidden>
+      <span id="edNavn"></span>
+      <button id="bLagre">💾 Lagre (Ctrl+S)</button>
+      <button id="bSjekk">✅ Sjekk</button>
+      <button id="bForklar">🎯 Forklar</button>
+      <button id="bPaaNytt">🔄 Les på nytt</button>
+    </div>
+    <div id="editor" hidden><pre id="gutter">1</pre><textarea id="ta" spellcheck="false" placeholder="Velg en fil til venstre …"></textarea></div>
+    <div id="status"></div>
+    <div id="feil"></div>
+    <div id="grepRad"><input id="fGrep" placeholder="🔍 søk i alle filer (minst 3 tegn) …"><span id="grepStat"></span></div>
+    <div id="grepListe"></div>
+    <div id="forklar"></div>
+  </section>
+</main>
+<aside id="hjelp">
+  <button class="x" onclick="document.getElementById('hjelp').style.display='none'">✕</button>
+  <h3>I dette verktøyet</h3>
+  📂 velger mappen · klikk fil → rediger · 💾 skriver tilbake til DISKEN · ✅ sjekker syntaks (JS/MJS/JSON) · 🎯 forklarer linjene · 🔍 søker i alle filer. Mappen huskes — «🔒 Koble til igjen» neste gang (Chrome spør om tillatelse én gang per dag).<br><br>
+  <h3>Filer som virker direkte når de lagres</h3>
+  <code>gang.mjs</code> <code>gang-all.mjs</code> <code>speedrun.mjs</code> <code>ach2.js</code> <code>onkel/ach-run.mjs</code> — leses fra disk hver gang de starter.<br>
+  <h3>Krever gjenbygging etter lagring</h3>
+  <code>bot.js</code> <code>extra.js</code> <code>bergen.js</code> <code>tromso.js</code> <code>lopegutten.user.tpl.js</code> →<br>
+  <code>node build-userscript.mjs</code> — så installér ~/lopegutten.user.js i Tampermonkey på nytt.<br>
+  <h3>Sjekk før lagring / kjøring</h3>
+  <code>node --check gang.mjs</code><br>
+  <code>gitleaks detect</code> (kortkoder skal ALDRI ut i git/logger)<br>
+  <h3>Kjøre / stoppe runder</h3>
+  <code>pgrep -af "gang.mj[s]"</code> — ser om noe kjører (mønsteret unngår å treffe seg selv)<br>
+  <code>tail -f kasse/loop.log</code> — følger nattrunden<br>
+  <code>touch ~/.local/share/lopegutten-bot/onkel/STOP-ach</code> — stopper ach-kjeden<br>
+  <h3>Bots som kjører i nettleseren</h3>
+  Panelet (#lgBot) på lopegutten.com: ⭐ Alt = hele gjengrunden · 🎨 Mal-fanen maler spillet · hurtigtaster 1–9 og ~.
+</aside>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const ta = $('ta'), gut = $('gutter'), stat = $('status'), feilEl = $('feil');
+let rot = null, filer = [], aktiv = null, dirty = false;
+
+// ---- IndexedDB: husker mapp håndtaket mellom besøk ----
+function idb(){ return new Promise((res, rej) => { const r = indexedDB.open('uv', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) }) }
+async function idbSet(k, v){ const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error) }) }
+async function idbGet(k){ const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('h'); const q = t.objectStore('h').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error) }) }
+
+// ---- mapp og filtre ----
+async function velgMappe(gh){
+  try {
+    rot = gh || await showDirectoryPicker({ mode: 'readwrite' });
+    if (!gh) await idbSet('rot', rot);
+    const perm = gh ? await rot.requestPermission({ mode: 'readwrite' }) : 'granted';
+    if (perm !== 'granted') { $('stMappe').textContent = 'tillatelse nektet — velg mappen på nytt'; return }
+    $('stMappe').textContent = '📂 ' + rot.name;
+    $('bMappe').textContent = '🔄 Bytt mappe';
+    $('bMappe').classList.remove('main');
+    await skann();
+  } catch (e) { if (e && e.name !== 'AbortError') stat.textContent = 'klarte ikke åpne mappe: ' + (e && e.message || e) }
+}
+async function skann(){
+  filer = [];
+  const gang = async (dir, sti, dyp) => {
+    if (dyp > 4) return;
+    for await (const [navn, h] of dir.entries()) {
+      if (navn.startsWith('.') || navn === 'node_modules') continue;
+      if (h.kind === 'directory') { filer.push({ sti: sti + navn + '/', dir: h, mappe: true }); await gang(h, sti + navn + '/', dyp + 1) }
+      else filer.push({ sti: sti + navn, h });
+    }
+  };
+  try { await gang(rot, '', 0); filer.sort((a, b) => a.sti.localeCompare(b.sti)); list() }
+  catch (e) { stat.textContent = 'skann feilet: ' + (e && e.message || e) }
+}
+function list(){
+  const f = $('fFilter').value.toLowerCase();
+  const vis = filer.filter(x => x.sti.toLowerCase().includes(f));
+  $('filliste').innerHTML = vis.map((x, i) => x.mappe
+    ? `<div class="dir">▼ ${esc(x.sti)}</div>`
+    : `<div class="fil${aktiv && aktiv.sti === x.sti ? ' sel' : ''}" data-i="${filer.indexOf(x)}">${esc(x.sti.replace(/^.*\//, ''))}<span class="sz">${x.sti.includes('/') ? esc(x.sti.split('/').slice(-2, -1)[0] + '/') : ''}</span></div>`).join('');
+  $('filliste').querySelectorAll('.fil').forEach(el => el.onclick = () => apne(filer[+el.dataset.i]));
+}
+
+// ---- editor ----
+async function apne(f){
+  try {
+    const s = await f.h.getFile();
+    let t = await s.text();
+    const erLogg = /\.log$/i.test(f.sti);
+    if (erLogg && t.length > 120000) t = '— viser slutten av loggen (filen er stor) —\n' + t.slice(-100000);
+    aktiv = f;
+    ta.value = t; dirty = false;
+    $('edNavn').textContent = f.sti;
+    $('edTopp').hidden = $('editor').hidden = false;
+    $('forklar').style.display = 'none';
+    stat.textContent = erLogg ? 'logg — «🔄 Les på nytt» henter det siste' : (s.size / 1024).toFixed(0) + ' KB — 💾 skriver tilbake til disken';
+    feilEl.textContent = '';
+    gutNummer();
+    list();
+  } catch (e) { stat.textContent = 'klarte ikke lese: ' + (e && e.message || e) }
+}
+function gutNummer(){
+  const n = ta.value.split('\n').length;
+  gut.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n');
+}
+ta.addEventListener('input', () => { dirty = true; gutNummer(); if ($('forklar').style.display === 'block') forklar() });
+ta.addEventListener('scroll', () => { gut.scrollTop = ta.scrollTop });
+async function lagre(){
+  if (!aktiv) return;
+  try {
+    const w = await aktiv.h.createWritable(); await w.write(ta.value); await w.close();
+    dirty = false; stat.textContent = '💾 lagret til ' + aktiv.sti + ' — ' + new Date().toLocaleTimeString('no');
+  } catch (e) { stat.textContent = 'klarte ikke lagre: ' + (e && e.message || e) }
+}
+$('bLagre').onclick = lagre;
+$('bPaaNytt').onclick = () => aktiv && apne(aktiv);
+$('bSjekk').onclick = () => {
+  if (!aktiv) return;
+  if (!/\.(js|mjs|json)$/i.test(aktiv.sti)) { feilEl.textContent = ''; return stat.textContent = 'sjekken gjelder JS/MJS/JSON — andre formater kan ikke sjekkes i nettleseren' }
+  try { new Function(ta.value.replace(/^\s*\/\/\s*==UserScript==[\s\S]*?==\/UserScript==/, '')); feilEl.textContent = ''; stat.textContent = '✅ syntaksen er gyldig' }
+  catch (e) { feilEl.textContent = '❌ ' + (e && e.message || e); stat.textContent = '' }
+};
+$('bForklar').onclick = () => { const f = $('forklar'); f.style.display = f.style.display === 'block' ? 'none' : 'block'; if (f.style.display === 'block') forklar() };
+addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); lagre() }
+});
+addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = '' } });
+
+// ---- søk i alle filer ----
+let grepTid = null;
+$('fGrep').oninput = () => { clearTimeout(grepTid); grepTid = setTimeout(grep, 350) };
+async function grep(){
+  const q = $('fGrep').value;
+  const gl = $('grepListe'), gs = $('grepStat');
+  if (q.length < 3) { gl.innerHTML = ''; gs.textContent = ''; return }
+  gs.textContent = 'søker …';
+  const treff = [];
+  for (const f of filer) {
+    if (f.mappe || treff.length >= 300) continue;
+    try {
+      const s = await f.h.getFile();
+      if (s.size > 1200000) continue;
+      const linjer = (await s.text()).split('\n');
+      linjer.forEach((l, i) => { if (l.toLowerCase().includes(q.toLowerCase()) && treff.length < 300) treff.push({ f, i: i + 1, l: l.trim().slice(0, 140) }) });
+    } catch (_) {}
+  }
+  gs.textContent = treff.length + ' treff';
+  gl.innerHTML = treff.map(t => `<div class="treff" data-sti="${esc(t.f.sti)}" data-linje="${t.i}"><span class="sti">${esc(t.f.sti)}</span><span class="linje">:${t.i}</span>${esc(t.l)}</div>`).join('');
+  gl.querySelectorAll('.treff').forEach(el => el.onclick = async () => {
+    const f = filer.find(x => x.sti === el.dataset.sti);
+    if (!f) return;
+    await apne(f);
+    const linje = +el.dataset.linje, hoyde = parseFloat(getComputedStyle(ta).lineHeight) || 18;
+    ta.scrollTop = Math.max(0, (linje - 4) * hoyde);
+  });
+}
+
+// ---- forklaringsordbok (samme som i boks-designeren) ----
+const DICT = [
+  [/gPost\(/, 'spillets gjeng-API: sender kommando til gjeng-serveren («me», «tribute» …)'],
+  [/kgPost\(/, 'spillets gjengkrig-API (kart, duel-pre, answer …)'],
+  [/kgLoad\(/, 'henter gjengkrig-kartet: bydeler, poeng, hvem som leder'],
+  [/kgFight\(/, 'starter selve gatekampen mot en bydel'],
+  [/saveGame\(/, 'lagrer spillet lokalt'],
+  [/skyPush\(|skyPull\(/, 'synkroniserer lagringen med skyen (tvers av maskiner)'],
+  [/restoreDialog\(/, 'åpner «gjenopprett kort»-vinduet med en kortkode'],
+  [/querySelector/, 'finner element på siden med en CSS-velger'],
+  [/classList\./, 'slår CSS-klasser av/på på et element'],
+  [/addEventListener\(/, 'henger en lytter på en hendelse (klikk, tast, flytting …)'],
+  [/setInterval\(/, 'gjør noe om og om igjen med fast intervall'],
+  [/setTimeout\(/, 'gjør noe etter en ventetid'],
+  [/localStorage\./, 'lagrer smådata i nettleseren (overlever oppfriskning)'],
+  [/GM_getValue|GM_setValue/, 'Tampermonkey-lagring — privat per script, deles på alle faner'],
+  [/JSON\.parse/, 'tekst → datastruktur'],
+  [/JSON\.stringify/, 'datastruktur → tekst (til lagring)'],
+  [/=>/, 'pil-funksjon: kortform for en liten funksjon'],
+  [/async /, 'asynkron funksjon — kan vente på ting som tar tid'],
+  [/await /, 'vent til denne er ferdig før neste linje'],
+  [/try \{/, 'prøv koden — feil lander i catch i stedet for å krasje alt'],
+  [/\bcatch/, 'fanger feilen fra try-blokken'],
+  [/for \(|forEach|while \(/, 'løkke: gjør det samme mange ganger'],
+  [/\bif \(/, 'valg: gjør noe bare hvis betingelsen stemmer'],
+  [/return /, 'lever resultatet tilbake til den som kalte'],
+  [/document\.createElement\(/, 'lager et nytt HTML-element i lufta (usynlig til det henges på)'],
+  [/\bclick\(/, 'trykker på elementet — som en ekte bruker'],
+  [/console\.log\(/, 'skriver til utvikler-konsollen (F12)'],
+  [/innerHTML/, 'bytter det som er inni et element (HTML)'],
+  [/\.dataset\./, 'leser/skriver data-attributter på elementet'],
+  [/closest\(/, 'finner nærmeste forelder som matcher — «hvilken knapp tilhøre dette?»'],
+  [/LG_PROFILE|LG_CARD|LG_FIGHT/, 'miljøvariabel til bot-løperne (profil, kort, kampmål)'],
+  [/STEPS|LG_PAR/, 'styrer hvilke steg og hvor mange i parallell gang-all kjører'],
+  [/respToday|respCap/, 'dagens respekt fra tributt og taket for dagen (3000)'],
+  [/myToday|perDay/, 'dagens jobbinntjening og dagstaket'],
+  [/slagkraft|winP|rivalStr/, 'kampmatematikk: vår styrke, sjansen for seier, motstanderens styrke'],
+  [/heat|LAYLOW/, 'søkelys fra politiet — over 60 kommer raid, over 80 ØKOKRIM'],
+  [/stash|inv\b/, 'varer hos gateselgerne (stash) og i kofferten (inv)'],
+  [/const /, 'en variabel som ikke kan byttes ut senere'],
+  [/e\.target/, 'det du faktisk klikket på'],
+];
+function forklar(){
+  const linjer = ta.value.split('\n');
+  const MAKS = 1500, klippet = linjer.length > MAKS;
+  const vis = klippet ? linjer.slice(0, MAKS) : linjer;
+  $('forklar').innerHTML = (klippet ? '<span class="fk">— de første ' + MAKS + ' linjene av ' + linjer.length + ' —</span>\n' : '') +
+    vis.map((l, i) => {
+      let f = '';
+      for (const [re, m] of DICT) { if (l.match(re)) { f = m; break } }
+      return '<span class="nr">' + String(i + 1).padStart(3, '0') + '</span> ' + esc(l) + (f ? '  <span class="fk">⇐ ' + esc(f) + '</span>' : '');
+    }).join('\n');
+}
+
+$('fFilter').oninput = list;
+$('bHjelp').onclick = () => { const h = $('hjelp'); h.style.display = h.style.display === 'block' ? 'none' : 'block' };
+$('bMappe').onclick = () => velgMappe();
+// prøv forrige mappe automatisk
+idbGet('rot').then(h => { if (h) { $('stMappe').textContent = '🔒 forrige mappe: ' + h.name + ' — klikk for å koble til'; $('bMappe').textContent = '🔓 Koble til igjen'; $('bMappe').onclick = () => velgMappe(h) } }).catch(() => {});
+</script>
+</body>
+</html>

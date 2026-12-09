@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.3.0
-// @description  Ett panel med to faner. 👑 Onkel: SPILL (handel), LAVT (ligg lavt en uke), UKENS, PUMP (STATSKASSA). 🤝 Gjeng: tributt, dagens gatekamp, ukas gjengjobb, og alle kortene i private faner. Kasse-graf, søkelys-måler, duell-varsel med JA/NEI, hurtigtaster 1–9 og ~.
+// @version      2.4.0
+// @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS, PUMP. 🤝 Gjeng: tributt, kamp (med EV-vakt), gjengjobb og alle kortene. 🎨 Mal: plukk og mal hva som helst på siden. Kasse-graf, søkelys, duell-JA/NEI, hurtigtaster 1–9 og ~.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
 // @match        https://lopegutten.com/*
@@ -177,6 +177,12 @@ function pageMain(SRC) {
       if (g && H && H.length >= 4) { const a = H[0], b = H[H.length - 1]; if (b.d > a.d) { const sl = (b.h - a.h) / (b.d - a.d); if (sl > 0.05) est = ' · Haukli (~95) om ca ' + Math.max(1, Math.ceil((95 - h) / sl)) + ' d' } }
       el.querySelector('span').textContent = g ? 'søkelys ' + h + est : '';
     }
+    // — 🎨 mal: plukk element på siden og mal det; tema lagres med panelet —
+    let pick = false, hovEl = null;
+    function selFor(el) { if (el.id) return '#' + el.id; const p = []; let e = el; while (e && e.nodeType === 1 && e.id !== 'lgBot' && p.length < 4) { let s = e.tagName.toLowerCase(); if (e.classList.length) s += '.' + [...e.classList].slice(0, 2).join('.'); p.unshift(s); e = e.parentElement } return p.join(' ') || 'body' }
+    function temaCSS() { return (ui.tema || []).map(r => r.sel + '{' + (r.c1 ? 'color:' + r.c1 + ';' : '') + (r.c2 ? 'background:' + r.c2 + ';' : '') + (r.c3 ? 'border-color:' + r.c3 + ';' : '') + (r.r1 != null ? 'border-radius:' + r.r1 + 'px;' : '') + (r.f1 ? 'font-size:' + r.f1 + 'px;' : '') + '}').join('\n') }
+    function temaBruk() { let s = document.getElementById('lgTema'); if (!s) { s = document.createElement('style'); s.id = 'lgTema'; document.head.appendChild(s) } s.textContent = temaCSS() }
+    function temaList() { const l = q('.mlist'); if (!l) return; l.innerHTML = (ui.tema || []).map((r, i) => `<div><b>${esc(r.sel)}</b><button data-th="${i}">×</button></div>`).join('') || '<div><b>ingen elementer valgt ennå — trykk 🎯</b></div>'; l.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { ui.tema.splice(+b.dataset.th, 1); temaBruk(); temaList(); saveUi() }) }
     // posisjonen huskes PER KORT — hvert kort får sitt hjørne
     function posKort() { const c = store.get('cardCode', '') || '_'; return (ui.pos && ui.pos[c]) || (ui.x != null ? { x: ui.x, y: ui.y } : null) }
     function place() {
@@ -211,6 +217,13 @@ function pageMain(SRC) {
         #lgBot .du .dt{flex:1;font-size:11px}
         #lgBot .du button{padding:3px 10px;font:700 11px 'IBM Plex Mono',monospace;border:0;cursor:pointer}
         #lgBot .du .dy{background:#3f3;color:#000}#lgBot .du .dn{background:#333;color:#ccc}
+        #lgBot .mrow{display:flex;align-items:center;gap:4px;margin:3px 0;font-size:10px;color:#999}
+        #lgBot .mrow input[type=color]{width:26px;height:20px;padding:0;border:1px solid #444;background:none;cursor:pointer}
+        #lgBot .mrow input[type=range]{flex:1;min-width:0}
+        #lgBot .mlist{max-height:96px;overflow:auto;font-size:10px;margin:3px 0}
+        #lgBot .mlist div{display:flex;gap:4px;align-items:center;padding:2px 0;border-bottom:1px solid #222}
+        #lgBot .mlist b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;color:#ccc}
+        #lgBot .mlist button{padding:0 6px;background:#300;border:0;color:#f88;cursor:pointer;font:11px 'IBM Plex Mono',monospace}
         #lgBot .row{display:flex;gap:6px;margin:6px 0}
         #lgBot .row button{flex:1;font:700 11px 'IBM Plex Mono',monospace;padding:5px 3px;border:0;cursor:pointer;background:#2a2a2a;color:#eee}
         #lgBot .row button.main{background:#ffe600;color:#000}#lgBot .row button.on{outline:2px solid #3f3}
@@ -226,7 +239,7 @@ function pageMain(SRC) {
       </style>
       <div class="hd"><span class="dot"></span><b>LØPEGUTTEN</b><span class="mn" title="Minimer">–</span></div>
       <div class="bd">
-        <div class="tabs"><button class="tb" data-t="onkel">👑 Onkel</button><button class="tb" data-t="gjeng">🤝 Gjeng</button></div>
+        <div class="tabs"><button class="tb" data-t="onkel">👑 Onkel</button><button class="tb" data-t="gjeng">🤝 Gjeng</button><button class="tb" data-t="mal">🎨 Mal</button></div>
         <div class="st"></div>
         <canvas class="kgraf" width="216" height="26"></canvas>
         <div class="hm"><b><i></i></b><span></span></div>
@@ -245,6 +258,13 @@ function pageMain(SRC) {
           <div class="dd" hidden></div>
           <div class="ed" hidden><textarea rows="7" placeholder="Én linje per kort: KODE navn"></textarea>
             <div class="row"><button class="save">💾 Lagre kort</button><button class="cancel">Avbryt</button></div></div>
+        </div>
+        <div class="pane" data-t="mal" hidden>
+          <div class="row"><button data-go="velg">🎯 Velg element på siden</button></div>
+          <div class="mlist"></div>
+          <div class="mrow"><span>tekst</span><input type="color" class="c1" value="#dddddd"><span>bakgr</span><input type="color" class="c2" value="#1a1a1a"><span>kant</span><input type="color" class="c3" value="#444444"></div>
+          <div class="mrow"><span>rund</span><input type="range" class="r1" min="0" max="24" value="4"><span>skrift</span><input type="range" class="f1" min="8" max="26" value="12"></div>
+          <div class="row"><button data-go="thOff">🚫 Tema av</button><button data-go="thExp">📋 Kopier CSS</button></div>
         </div>
         <div class="row"><button class="stop">■ STOPP</button></div>
         <div class="lg"></div>
@@ -266,6 +286,30 @@ function pageMain(SRC) {
         const up = () => { hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); if (moved) { (ui.pos = ui.pos || {})[store.get('cardCode', '') || '_'] = { x: ui.x, y: ui.y }; saveUi() } else if (ui.min) setMin(false) };
         hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
       });
+      // 🎨 mal-modus: plukk et element på siden (fangefasen blokkerer spillets klikk inntil valgt/Esc)
+      temaBruk(); temaList();
+      document.addEventListener('pointerover', e => {
+        if (!pick || !box || mode) return;
+        if (box.contains(e.target)) return;
+        if (hovEl) hovEl.style.outline = '';
+        hovEl = e.target; hovEl.style.outline = '2px dashed #f33';
+      }, true);
+      document.addEventListener('click', e => {
+        if (!pick || !box || mode) return;
+        if (box.contains(e.target)) return;
+        e.preventDefault(); e.stopPropagation();
+        if (hovEl) hovEl.style.outline = '';
+        pick = false;
+        ui.tema = ui.tema || [];
+        const sel = selFor(e.target);
+        ui.tema.push({ sel, c1: '', c2: '', c3: '', r1: null, f1: null });
+        temaBruk(); temaList(); saveUi(); draw();
+        log('🎨 valgt: ' + sel + ' — fargene og gliderne under maler NÅ dette elementet');
+      }, true);
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && pick) { pick = false; if (hovEl) hovEl.style.outline = ''; log('mal-modus avbrutt') } });
+      { const w = (s, f) => { const el = q(s); if (!el) return; el.oninput = () => { const r = (ui.tema || [])[ui.tema.length - 1]; if (!r) return log('velg et element først (🎯)'); f(r, el); temaBruk(); saveUi() } };
+        w('.c1', (r, el) => { r.c1 = el.value }); w('.c2', (r, el) => { r.c2 = el.value }); w('.c3', (r, el) => { r.c3 = el.value });
+        w('.r1', (r, el) => { r.r1 = +el.value }); w('.f1', (r, el) => { r.f1 = +el.value }) }
       addEventListener('resize', place);
       setMin(ui.min); draw(); setInterval(draw, 3000);
       // gjeng-linjen (respekt/bydeler/selgere): hent hvert 60. sekund når et spill står og boten er stille
@@ -310,6 +354,10 @@ function pageMain(SRC) {
     const inGame = () => !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden);
     async function start(k) {
       if (mode) return log('Holder på allerede');
+      // 🎨 mal-fanen: disse er ikke «runder» — de setter bare mode og skal ikke låse panelet
+      if (k === 'velg') { pick = true; log('🎯 klikk på ET element på siden (Esc avbryter)'); return }
+      if (k === 'thOff') { ui.tema = []; temaBruk(); temaList(); saveUi(); log('tema fjernet'); return }
+      if (k === 'thExp') { try { await navigator.clipboard.writeText(temaCSS()); log('🎨 CSS kopiert — lim det inn i boks-designerens kodedel') } catch (_) { log('klarte ikke kopiere — nettleseren nektet utklippstavlen') } return }
       const m = (k === 'onkel' || k === 'lav1' || k === 'lav7') ? 'onkel' : k === 'pump' ? k : 'gjeng';
       if (!inGame()) return log('Start eller fortsett et spill først.');
       if (m === 'gjeng' && S.wk) return log('Gjengoppgavene trenger et vanlig spill, ikke Ukens Oslo.');
