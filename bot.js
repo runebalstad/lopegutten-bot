@@ -329,6 +329,7 @@ globalThis.startFig = async (name, fig, fam = 'BAK') => {
   /* NY FLYT (2026): intro-historier (#hkff, #hkst, gatenavn) klikkes gjennom til spillet står */
   for (let k = 0; k < 60; k++) {
     const up = await E(() => {
+      if (document.querySelector('#slip.dyslip')) return 'dy-vindu'; // slektsvinduet tar hånden under (navn + arv + START)
       const sk = document.querySelector('#hkff .hkskip, #hkst .hkskip');
       if (sk) { sk.click(); return 'hopp over intro' }
       const gn = document.querySelector('#gnIn');
@@ -342,7 +343,7 @@ globalThis.startFig = async (name, fig, fam = 'BAK') => {
       if (typeof S !== 'undefined' && S && !document.querySelector('#title').hidden) return 'startet';
       return null;
     });
-    if (up === 'startet') break;
+    if (up === 'startet' || up === 'dy-vindu') break;
     if (up) { const L = globalThis.EX_SAY || globalThis.print; L && L('intro: ' + up); }
     await wait(1000);
   }
