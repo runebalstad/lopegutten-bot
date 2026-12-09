@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.4.0
-// @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS, PUMP. 🤝 Gjeng: tributt, kamp (med EV-vakt), gjengjobb og alle kortene. 🎨 Mal: plukk og mal hva som helst på siden. Kasse-graf, søkelys, duell-JA/NEI, hurtigtaster 1–9 og ~.
+// @version      2.5.0
+// @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS, PUMP. 🤝 Gjengkort: nedtrekksmeny med alle kortene, tributt, kamp (med EV-vakt) og gjengjobb. 🏆 Topp: Tekst-TV-listene 600/602/berømmelse/603/604. Kasse-graf, søkelys, duell-JA/NEI, hurtigtaster 1–9 og ~.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
 // @match        https://lopegutten.com/*
@@ -32,7 +32,7 @@
   put('(' + speed.toString() + ')();');
 
   const gmGet = (k, d) => { try { return typeof GM_getValue === 'function' ? GM_getValue(k, d) : d } catch (_) { return d } };
-  const allCards = () => { const m = new Map(); for (const c of [...BUILTIN, ...gmGet('cards', [])]) if (c && c.c) m.set(c.c, c); return [...m.values()] };
+  const allCards = () => { const m = new Map(); for (const c of BUILTIN) if (c && c.c) m.set(c.c, c); for (const c of gmGet('cards', [])) { if (!c || !c.c || m.has(c.c)) continue; m.set(c.c, c) } return [...m.values()] }; // innebygde kort (bygget fra cards.txt) vinner alltid over den manually Brent listen — den legger bare TIL kort som mangler
   const publish = () => {
     root.dataset.lggCards = JSON.stringify(allCards());
     root.dataset.lggIncog = (typeof GM_info !== 'undefined' && GM_info && GM_info.isIncognito) ? '1' : '0';
@@ -177,12 +177,6 @@ function pageMain(SRC) {
       if (g && H && H.length >= 4) { const a = H[0], b = H[H.length - 1]; if (b.d > a.d) { const sl = (b.h - a.h) / (b.d - a.d); if (sl > 0.05) est = ' · Haukli (~95) om ca ' + Math.max(1, Math.ceil((95 - h) / sl)) + ' d' } }
       el.querySelector('span').textContent = g ? 'søkelys ' + h + est : '';
     }
-    // — 🎨 mal: plukk element på siden og mal det; tema lagres med panelet —
-    let pick = false, hovEl = null;
-    function selFor(el) { if (el.id) return '#' + el.id; const p = []; let e = el; while (e && e.nodeType === 1 && e.id !== 'lgBot' && p.length < 4) { let s = e.tagName.toLowerCase(); if (e.classList.length) s += '.' + [...e.classList].slice(0, 2).join('.'); p.unshift(s); e = e.parentElement } return p.join(' ') || 'body' }
-    function temaCSS() { return (ui.tema || []).map(r => r.sel + '{' + (r.c1 ? 'color:' + r.c1 + ';' : '') + (r.c2 ? 'background:' + r.c2 + ';' : '') + (r.c3 ? 'border-color:' + r.c3 + ';' : '') + (r.r1 != null ? 'border-radius:' + r.r1 + 'px;' : '') + (r.f1 ? 'font-size:' + r.f1 + 'px;' : '') + '}').join('\n') }
-    function temaBruk() { let s = document.getElementById('lgTema'); if (!s) { s = document.createElement('style'); s.id = 'lgTema'; document.head.appendChild(s) } s.textContent = temaCSS() }
-    function temaList() { const l = q('.mlist'); if (!l) return; l.innerHTML = (ui.tema || []).map((r, i) => `<div><b>${esc(r.sel)}</b><button data-th="${i}">×</button></div>`).join('') || '<div><b>ingen elementer valgt ennå — trykk 🎯</b></div>'; l.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { ui.tema.splice(+b.dataset.th, 1); temaBruk(); temaList(); saveUi() }) }
     // posisjonen huskes PER KORT — hvert kort får sitt hjørne
     function posKort() { const c = store.get('cardCode', '') || '_'; return (ui.pos && ui.pos[c]) || (ui.x != null ? { x: ui.x, y: ui.y } : null) }
     function place() {
@@ -202,7 +196,7 @@ function pageMain(SRC) {
         #lgBot .hd b{flex:1;color:#ffe600}#lgBot .dot{width:8px;height:8px;border-radius:50%;background:#555}#lgBot.run .dot{background:#3f3;box-shadow:0 0 6px #3f3}
         #lgBot .mn{cursor:pointer;color:#bbb;padding:0 4px;font-weight:700}#lgBot .bd{padding:6px 8px 8px}
         #lgBot.min{width:auto}#lgBot.min .bd{display:none}
-#lgBot .pane[hidden],#lgBot .dd[hidden],#lgBot .ed[hidden]{display:none!important}#lgBot.min .hd b{flex:none}
+#lgBot .pane[hidden],#lgBot .ed[hidden]{display:none!important}#lgBot.min .hd b{flex:none}
         #lgBot .tabs{display:flex;gap:2px;margin:0 0 6px}#lgBot .tb{flex:1;background:#222;color:#bbb;border:0;border-bottom:2px solid #333;padding:6px 2px;font:700 12px 'IBM Plex Mono',monospace;cursor:pointer}
         #lgBot .tb.sel{color:#ffe600;border-bottom-color:#ffe600;background:#1a1a1a}
         #lgBot .st{color:#ccc;font-size:11px;margin-bottom:4px}
@@ -217,29 +211,30 @@ function pageMain(SRC) {
         #lgBot .du .dt{flex:1;font-size:11px}
         #lgBot .du button{padding:3px 10px;font:700 11px 'IBM Plex Mono',monospace;border:0;cursor:pointer}
         #lgBot .du .dy{background:#3f3;color:#000}#lgBot .du .dn{background:#333;color:#ccc}
-        #lgBot .mrow{display:flex;align-items:center;gap:4px;margin:3px 0;font-size:10px;color:#999}
-        #lgBot .mrow input[type=color]{width:26px;height:20px;padding:0;border:1px solid #444;background:none;cursor:pointer}
-        #lgBot .mrow input[type=range]{flex:1;min-width:0}
-        #lgBot .mlist{max-height:96px;overflow:auto;font-size:10px;margin:3px 0}
-        #lgBot .mlist div{display:flex;gap:4px;align-items:center;padding:2px 0;border-bottom:1px solid #222}
-        #lgBot .mlist b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;color:#ccc}
-        #lgBot .mlist button{padding:0 6px;background:#300;border:0;color:#f88;cursor:pointer;font:11px 'IBM Plex Mono',monospace}
+        #lgBot .kortrad{display:flex;align-items:center;gap:5px;margin:6px 0 2px}
+        #lgBot .kortrad b{font-size:10px;color:#888;letter-spacing:.5px;white-space:nowrap}
+        #lgBot .kortvelg{flex:1;min-width:0;background:#1a1a1a;color:#eee;border:1px solid #555;padding:4px;font:11px 'IBM Plex Mono',monospace}
+        #lgBot .kortrad button{padding:4px 8px;background:#2a2a2a;color:#eee;border:0;cursor:pointer;font:11px 'IBM Plex Mono',monospace}
+        #lgBot details{border:1px solid #333;margin:3px 0;background:#161616}
+        #lgBot summary{cursor:pointer;padding:5px 6px;font-size:11px;color:#ddd;list-style:none;display:flex;justify-content:space-between;gap:6px}
+        #lgBot summary::-webkit-details-marker{display:none}
+        #lgBot .linfo{color:#888;font-size:10px;white-space:nowrap}
+        #lgBot .lbody{padding:2px 6px 5px;max-height:210px;overflow:auto;font-size:11px}
+        #lgBot .lrow{display:flex;justify-content:space-between;gap:6px;padding:2px 0;color:#ccc}
+        #lgBot .lrow.me{color:#ffe600}
+        #lgBot .ltag{color:#777}
+        #lgBot .lhead{color:#777;font-size:10px;padding:2px 0}
         #lgBot .row{display:flex;gap:6px;margin:6px 0}
         #lgBot .row button{flex:1;font:700 11px 'IBM Plex Mono',monospace;padding:5px 3px;border:0;cursor:pointer;background:#2a2a2a;color:#eee}
         #lgBot .row button.main{background:#ffe600;color:#000}#lgBot .row button.on{outline:2px solid #3f3}
         #lgBot .stop{background:#ff4040!important;color:#000!important}#lgBot button:disabled{opacity:.35;cursor:default}
         #lgBot input,#lgBot textarea{flex:1;min-width:0;box-sizing:border-box;background:#1a1a1a;color:#eee;border:1px solid #555;padding:4px;font:11px 'IBM Plex Mono',monospace}
         #lgBot .hint{color:#888;font-size:11px}
-        #lgBot .dd{max-height:220px;overflow:auto;border:1px solid #444;margin:4px 0;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding-right:2px}
-        #lgBot .dd button{display:flex;align-items:center;gap:5px;width:100%;text-align:left;padding:6px 8px;background:#1a1a1a;color:#eee;border:0;border-bottom:1px solid #2a2a2a;cursor:pointer;font:12px 'IBM Plex Mono',monospace}
-        #lgBot .dd button:hover{background:#333}#lgBot .dd small{color:#888;margin-left:auto}
-        #lgBot .dd button[data-a]{grid-column:1/-1;justify-content:center}
-        #lgBot .dd .ok{color:#3f3}#lgBot .dd .no{color:#555}
         #lgBot .lg{white-space:pre-wrap;color:#9aa3b5;max-height:130px;overflow:auto;font-size:11px;border-top:1px solid #333;padding-top:4px;margin-top:4px}
       </style>
       <div class="hd"><span class="dot"></span><b>LØPEGUTTEN</b><span class="mn" title="Minimer">–</span></div>
       <div class="bd">
-        <div class="tabs"><button class="tb" data-t="onkel">👑 Onkel</button><button class="tb" data-t="gjeng">🤝 Gjeng</button><button class="tb" data-t="mal">🎨 Mal</button></div>
+        <div class="tabs"><button class="tb" data-t="onkel">👑 Onkel</button><button class="tb" data-t="gjeng">🤝 Gjeng</button><button class="tb" data-t="topp">🏆 Topp</button></div>
         <div class="st"></div>
         <canvas class="kgraf" width="216" height="26"></canvas>
         <div class="hm"><b><i></i></b><span></span></div>
@@ -254,17 +249,13 @@ function pageMain(SRC) {
           <div class="row"><button class="main" data-go="alt">⭐ Alt</button></div>
           <div class="row"><button data-go="trib">💰 Respekt</button><button data-go="kamp">🥊 Kamp</button><button data-go="jobb">📦 Jobb</button></div>
           <div class="row"><input class="mal" placeholder="Kampmål, f.eks. gamle,stha,tveita:40" title="Bydeler i prioritert rekkefølge (gamle, stha, toyen, frogner, maj, plata, lokka, gron, tveita, grorud). «duel» = ukas duell. :40 = gå videre når vi leder med 40. Tomt = beste odds."></div>
-          <div class="row"><button class="pick">▶ Gjengoppgaver for kort ▾</button></div>
-          <div class="dd" hidden></div>
+          <div class="kortrad"><b>GJENGKORT</b><select class="kortvelg"></select><button class="kred" title="Endre kortlisten">⚙</button></div>
           <div class="ed" hidden><textarea rows="7" placeholder="Én linje per kort: KODE navn"></textarea>
             <div class="row"><button class="save">💾 Lagre kort</button><button class="cancel">Avbryt</button></div></div>
         </div>
-        <div class="pane" data-t="mal" hidden>
-          <div class="row"><button data-go="velg">🎯 Velg element på siden</button></div>
-          <div class="mlist"></div>
-          <div class="mrow"><span>tekst</span><input type="color" class="c1" value="#dddddd"><span>bakgr</span><input type="color" class="c2" value="#1a1a1a"><span>kant</span><input type="color" class="c3" value="#444444"></div>
-          <div class="mrow"><span>rund</span><input type="range" class="r1" min="0" max="24" value="4"><span>skrift</span><input type="range" class="f1" min="8" max="26" value="12"></div>
-          <div class="row"><button data-go="thOff">🚫 Tema av</button><button data-go="thExp">📋 Kopier CSS</button></div>
+        <div class="pane" data-t="topp" hidden>
+          <div class="listere"></div>
+          <div class="hint">Tekst-TV-listene — hentes når du folder dem ut (60 s mellomlager).</div>
         </div>
         <div class="row"><button class="stop">■ STOPP</button></div>
         <div class="lg"></div>
@@ -275,6 +266,7 @@ function pageMain(SRC) {
       q('.stop').onclick = () => { if (!mode) return; stopReq = true; log('stopper etter dette steget …') };
       { const f = q('.mal'); f.value = ui.fight; f.onchange = () => { ui.fight = f.value.trim(); saveUi(); log('Kampmål: ' + (ui.fight || 'beste odds')) } }
       cardsUi();
+      toppUi();
       q('.mn').onclick = e => { e.stopPropagation(); setMin(!ui.min) };
       // dra i toppen (mus og berøring); et klikk uten bevegelse på et minimert panel åpner det
       const hd = q('.hd');
@@ -286,30 +278,6 @@ function pageMain(SRC) {
         const up = () => { hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); if (moved) { (ui.pos = ui.pos || {})[store.get('cardCode', '') || '_'] = { x: ui.x, y: ui.y }; saveUi() } else if (ui.min) setMin(false) };
         hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
       });
-      // 🎨 mal-modus: plukk et element på siden (fangefasen blokkerer spillets klikk inntil valgt/Esc)
-      temaBruk(); temaList();
-      document.addEventListener('pointerover', e => {
-        if (!pick || !box || mode) return;
-        if (box.contains(e.target)) return;
-        if (hovEl) hovEl.style.outline = '';
-        hovEl = e.target; hovEl.style.outline = '2px dashed #f33';
-      }, true);
-      document.addEventListener('click', e => {
-        if (!pick || !box || mode) return;
-        if (box.contains(e.target)) return;
-        e.preventDefault(); e.stopPropagation();
-        if (hovEl) hovEl.style.outline = '';
-        pick = false;
-        ui.tema = ui.tema || [];
-        const sel = selFor(e.target);
-        ui.tema.push({ sel, c1: '', c2: '', c3: '', r1: null, f1: null });
-        temaBruk(); temaList(); saveUi(); draw();
-        log('🎨 valgt: ' + sel + ' — fargene og gliderne under maler NÅ dette elementet');
-      }, true);
-      document.addEventListener('keydown', e => { if (e.key === 'Escape' && pick) { pick = false; if (hovEl) hovEl.style.outline = ''; log('mal-modus avbrutt') } });
-      { const w = (s, f) => { const el = q(s); if (!el) return; el.oninput = () => { const r = (ui.tema || [])[ui.tema.length - 1]; if (!r) return log('velg et element først (🎯)'); f(r, el); temaBruk(); saveUi() } };
-        w('.c1', (r, el) => { r.c1 = el.value }); w('.c2', (r, el) => { r.c2 = el.value }); w('.c3', (r, el) => { r.c3 = el.value });
-        w('.r1', (r, el) => { r.r1 = +el.value }); w('.f1', (r, el) => { r.f1 = +el.value }) }
       addEventListener('resize', place);
       setMin(ui.min); draw(); setInterval(draw, 3000);
       // gjeng-linjen (respekt/bydeler/selgere): hent hvert 60. sekund når et spill står og boten er stille
@@ -354,10 +322,6 @@ function pageMain(SRC) {
     const inGame = () => !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden);
     async function start(k) {
       if (mode) return log('Holder på allerede');
-      // 🎨 mal-fanen: disse er ikke «runder» — de setter bare mode og skal ikke låse panelet
-      if (k === 'velg') { pick = true; log('🎯 klikk på ET element på siden (Esc avbryter)'); return }
-      if (k === 'thOff') { ui.tema = []; temaBruk(); temaList(); saveUi(); log('tema fjernet'); return }
-      if (k === 'thExp') { try { await navigator.clipboard.writeText(temaCSS()); log('🎨 CSS kopiert — lim det inn i boks-designerens kodedel') } catch (_) { log('klarte ikke kopiere — nettleseren nektet utklippstavlen') } return }
       const m = (k === 'onkel' || k === 'lav1' || k === 'lav7') ? 'onkel' : k === 'pump' ? k : 'gjeng';
       if (!inGame()) return log('Start eller fortsett et spill først.');
       if (m === 'gjeng' && S.wk) return log('Gjengoppgavene trenger et vanlig spill, ikke Ukens Oslo.');
@@ -573,24 +537,22 @@ function pageMain(SRC) {
 
     // ---- kortvelger: gjengoppgavene for ett spillerkort i en ny privat fane ----
     const root = document.documentElement;
-    const cards = () => { try { return JSON.parse(root.dataset.lggCards || '[]') } catch (_) { return [] } };
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     function cardsUi() {
-      const dd = q('.dd'), ed = q('.ed'), ta = ed.querySelector('textarea');
+      const sel = q('.kortvelg'), ed = q('.ed'), ta = ed.querySelector('textarea');
       const doneToday = c => { try { const v = JSON.parse(localStorage.getItem('lgDone.' + c.c) || 'null'); return v && Date.now() - v.at < 18 * 3600e3 } catch (_) { return false } };
-      const liveDone = c => c.c === store.get('cardCode', '') && typeof GJ !== 'undefined' && GJ && GJ.respToday != null && GJ.respToday >= (GJ.respCap || 0) && GJ.job && (GJ.job.done || GJ.job.myToday >= (GJ.job.perDay || 1e15));
-      const drawList = () => {
-        const L = cards();
-        dd.innerHTML = L.map(c => `<button data-code="${esc(c.c)}"><span class="${(doneToday(c) || liveDone(c)) ? 'ok' : 'no'}">●</span>${esc(c.n || c.c.slice(0, 4))}<small>${esc(c.c.slice(0, 4))}</small></button>`).join('')
-          + `<button data-a="edit">⚙ ${L.length ? 'Kortliste' : 'Legg inn kortene dine'}</button>`;
+      const liveDone = c => c.c === store.get('cardCode', '') && typeof GJ !== 'undefined' && GJ && GJ.respToday != null && GJ.respToday >= (GJ.respCap || 0) && GJ.job && (GJ.job.done || GJ.job.myToday >= (GJ.job.need || Infinity));
+      const fyll = () => { // nedtrekksmeny: ● = gjengjobben er gjort i dag
+        const L = allCards();
+        sel.innerHTML = '<option value="">' + L.length + ' kort — velg …</option>' + L.map(c => `<option value="${esc(c.c)}">${(doneToday(c) || liveDone(c)) ? '● ' : ''}${esc(c.n || c.c.slice(0, 4))} · ${esc(c.c.slice(0, 4))}</option>`).join('');
       };
-      q('.pick').onclick = () => { ed.hidden = true; drawList(); dd.hidden = !dd.hidden };
-      dd.onclick = e => {
-        const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.a === 'edit') { dd.hidden = true; ta.value = cards().map(c => c.c + ' ' + (c.n || '')).join('\n'); ed.hidden = false; return }
-        root.dataset.lggOpen = b.dataset.code; document.dispatchEvent(new Event('lggang-open'));
-        dd.hidden = true; log('Åpner privat fane for ' + b.textContent);
+      fyll();
+      sel.onchange = () => {
+        const code = sel.value; if (!code) return;
+        sel.selectedIndex = 0; root.dataset.lggOpen = code; document.dispatchEvent(new Event('lggang-open'));
+        log('Åpner privat fane for ' + code.slice(0, 4));
       };
+      q('.kred').onclick = () => { ta.value = allCards().map(c => c.c + ' ' + (c.n || '')).join('\n'); ed.hidden = false };
       ed.querySelector('.cancel').onclick = () => { ed.hidden = true };
       ed.querySelector('.save').onclick = () => {
         // samme format som cards.txt: «KODE kallenavn», #-kommentarer, koder med eller uten bindestrek
@@ -605,6 +567,53 @@ function pageMain(SRC) {
       };
     }
 
+
+    // ---- topplister-fanen: Tekst-TV-listene (600 makt, 602 gfd, berømmelse, 603 uka, 604 gjengene) ----
+    function toppUi() {
+      const lBox = q('.listere'); if (!lBox) return;
+      const HS = (typeof HS_API !== 'undefined' && HS_API) ? HS_API : '/api';
+      const kr = n => n >= 1e12 ? (n / 1e12).toFixed(1) + ' bn' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' mrd' : n >= 1e6 ? (n / 1e6).toFixed(0) + ' mill' : String(n);
+      const pid = () => typeof hsPid === 'function' ? hsPid() : '';
+      const api = async (path, body) => fetch(HS + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+      const LISTER = [
+        { id: '600', navn: '600 Makt', url: '/top.php?pid=P', v: 'makt', fmt: kr },
+        { id: '602', navn: '602 Raskeste gudfar', url: '/fast.php?pid=P', v: 'gfd', fmt: v => 'dag ' + v },
+        { id: 'fame', navn: 'Berømmelse (all time)', url: '/fame.php?pid=P', v: 'pts', fmt: kr },
+        { id: '603', navn: '603 Ukens Oslo', url: '/uke.php?pid=P', v: 'makt', fmt: kr },
+        { id: 'm604', navn: '604 Månedens gjenger', gjeng: 'month', v: 'v', fmt: kr },
+        { id: 'r604', navn: '604 Rikeste gjeng', gjeng: 'rich', v: 'v', fmt: kr },
+        { id: 'k604', navn: '604 Gjengranger', gjeng: 'ranks', v: 'v', fmt: kr }
+      ];
+      const lCache = {}; let g604 = null;
+      const hent604 = () => {
+        if (g604 && Date.now() - g604.t < 60000) return Promise.resolve(g604.d);
+        return api('/gjeng.php', { a: 'lists', pid: pid(), key: typeof hsKey === 'function' ? hsKey() : '', pname: typeof hsName === 'function' ? hsName() : '' }).then(d => { if (!d || !d.ok) throw new Error('gjeng-lister nei'); g604 = { t: Date.now(), d }; return d });
+      };
+      const hentListe = l => l.gjeng ? hent604() : fetch(HS + l.url.replace('P', encodeURIComponent(pid()))).then(r => r.json());
+      function tegnListe(l, det) {
+        const body = det.querySelector('.lbody');
+        const c = lCache[l.id];
+        if (c && Date.now() - c.t < 60000) { body.innerHTML = c.html; return }
+        body.innerHTML = '<div class="lhead">henter…</div>';
+        hentListe(l).then(d => {
+          const rader = l.gjeng ? (d[l.gjeng] || []) : ((d.on !== false && d.rows) ? d.rows : null);
+          if (!rader || !rader.length) { body.innerHTML = `<div class="lhead">${l.id === '603' ? 'ingen uke pågår' : 'tom / utilgjengelig'}</div>`; return }
+          const rs = rader.map(x => ({ name: x.name, tag: x.tag, me: !!x.me, v: x[l.v], ekstra: x.rankName || (l.id === '603' && x.tries != null ? x.tries + ' fors.' : '') }));
+          const f = l.fmt, MAX = 20;
+          let html = `<div class="lhead">${esc(d.label || '')}${d.ends ? ' · slutter ' + new Date(d.ends * 1000).toLocaleDateString('nb-NO') : ''}${d.players ? ' · ' + d.players + ' spillere' : ''}</div>`;
+          html += rs.slice(0, MAX).map((r, i) => `<div class="lrow${r.me ? ' me' : ''}"><span>${i + 1}. ${i === 0 ? '♛ ' : ''}${esc(r.name || '?')}${r.tag ? ` <span class="ltag">[${esc(r.tag)}]</span>` : ''}${r.ekstra ? ` <span class="lhead">${esc(r.ekstra)}</span>` : ''}</span><span>${f(r.v)}</span></div>`).join('');
+          const mp = l.gjeng ? (() => { const i = rs.findIndex(r => r.me); return i < 0 ? 0 : i + 1 })() : (d.mypos | 0);
+          const mer = rs.find(r => r.me);
+          if (mer && mp > MAX) html += `<div class="lrow me"><span>${mp}. ${esc(mer.name)}</span><span>${f(mer.v)}</span></div>`;
+          if (mp) html += `<div class="lhead">du: pos ${mp}${mer ? ' · ' + f(mer.v) : ''}</div>`;
+          body.innerHTML = html;
+          lCache[l.id] = { t: Date.now(), html };
+          det.querySelector('.linfo').textContent = mp ? `du ${mp}.` : `#1 ${String(rs[0].name || '?').slice(0, 12)} ${f(rs[0].v)}`;
+        }).catch(e => { body.innerHTML = `<div class="lhead">feil: ${esc(e.message)}</div>` });
+      }
+      lBox.innerHTML = LISTER.map(l => `<details data-l="${l.id}"><summary>${esc(l.navn)}<span class="linfo"></span></summary><div class="lbody"><div class="lhead">—</div></div></details>`).join('');
+      lBox.querySelectorAll('details').forEach(det => det.addEventListener('toggle', () => { if (det.open) tegnListe(LISTER.find(x => x.id === det.dataset.l), det) }));
+    }
 
     // ---- kort-åpner: en fane åpnet som #lgauto=KODE kobler kortet og åpner spillet — men KJØRER IKKE noe ----
     async function lastKort(code) {
