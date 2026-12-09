@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Løpegutten toppliste-styring
 // @namespace    lopegutten
-// @version      1.1
-// @description  Manuelt panel: makt/gfd/ukens til submit.php, tributt til gjengen, status på listene
+// @version      1.2
+// @description  Manuelt panel: makt/gfd/ukens til submit.php, tributt, og topplistene som nedtrekkslister (som Tekst-TV)
 // @match        https://lopegutten.com/*
 // @grant        unsafeWindow
 // ==/UserScript==
@@ -23,7 +23,18 @@
 #lgtopp .msg{margin-top:5px;color:#ffd400;word-break:break-all;white-space:pre-wrap}
 #lgtopp .hint{color:#778;margin-top:3px;font-size:10px}
 #lgtopp .ok{color:#5dfa8d}.bad{color:#ff6b6b}
-#lgtopp.hidden .body{display:none}`;
+#lgtopp.hidden .body{display:none}
+#lgtopp details{border:1px solid #3a3d55;border-radius:6px;margin:4px 0 0;background:#141824}
+#lgtopp summary{cursor:pointer;padding:4px 8px;font-weight:700;list-style:none;display:flex;justify-content:space-between;gap:6px;align-items:baseline}
+#lgtopp summary::-webkit-details-marker{display:none}
+#lgtopp summary:before{content:'▶';color:#8890b8;margin-right:6px;font-size:9px}
+#lgtopp details[open] summary:before{content:'▼'}
+#lgtopp .linfo{color:#8890b8;font-weight:400;font-size:10px;white-space:nowrap}
+#lgtopp .lbody{max-height:240px;overflow-y:auto;border-top:1px dashed #3a3d55;margin-top:3px;padding:3px 0}
+#lgtopp .lrow{display:flex;justify-content:space-between;gap:6px;padding:1px 8px;font-size:10.5px}
+#lgtopp .lrow.me{color:#ffd400}
+#lgtopp .lrow .ltag{color:#19d3c5}
+#lgtopp .lhead{color:#8890b8;padding:2px 8px;font-size:10px}`;
   document.head.appendChild(css);
 
   // ---------- DOM ----------
@@ -58,6 +69,9 @@
     <div id="lgUk">ukens: …</div>
     <button class="go" id="lgUkGo">Send ukens-makt til 603</button>
     <div class="hint">603 Ukens Oslo skrives fra et UKENS-spill (📰 UKENS). Serveren tar beste makt pr. uke og teller forsøk pr. gid. Berømmelse (fame) og Hall of Fame er server-beregnet og kan ikke skrives.</div>
+
+    <div style="border-top:1px dashed #3a3d55;margin:6px 0"></div>
+    <div id="lgLister"></div>
 
     <div style="border-top:1px dashed #3a3d55;margin:6px 0"></div>
     <button id="lgStat">Vis min status</button>
@@ -216,6 +230,62 @@ makt ${m} for ${W.hsName()}?`)) return;
       ukeMe();
     } catch (e) { msg('feil: ' + e.message, 'bad'); }
   };
+
+  // ---------- topplistene: nedtrekkslister (lukket som standard, som Tekst-TV) ----------
+  const esc = t => String(t).replace(/[&<>"/]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '/': '&#47;' }[c]));
+  const LISTER = [
+    { id: '600', navn: '600 Makt', url: '/top.php?pid=P', v: 'makt', fmt: kr },
+    { id: '602', navn: '602 Raskeste gudfar', url: '/fast.php?pid=P', v: 'gfd', fmt: v => 'dag ' + v },
+    { id: 'fame', navn: 'Berømmelse (all time)', url: '/fame.php?pid=P', v: 'pts', fmt: kr },
+    { id: '603', navn: '603 Ukens Oslo', url: '/uke.php?pid=P', v: 'makt', fmt: kr },
+    { id: 'm604', navn: '604 Månedens gjenger', gjeng: 'month', v: 'v', fmt: kr },
+    { id: 'r604', navn: '604 Rikeste gjeng', gjeng: 'rich', v: 'v', fmt: kr },
+    { id: 'k604', navn: '604 Gjengranger', gjeng: 'ranks', v: 'v', fmt: kr }
+  ];
+  const lCache = {};
+  let g604 = null;
+  async function hent604() {
+    if (g604 && Date.now() - g604.t < 60000) return g604.d;
+    const d = await api('/gjeng.php', { a: 'lists', pid: W.hsPid(), key: W.hsKey(), pname: W.hsName() });
+    if (!d || !d.ok) throw new Error('gjeng-lister nei');
+    g604 = { t: Date.now(), d };
+    return d;
+  }
+  async function hentListe(l) {
+    if (l.gjeng) return hent604();
+    return fetch(W.HS_API + l.url.replace('P', encodeURIComponent(W.hsPid()))).then(r => r.json());
+  }
+  function tegnListe(l, det) {
+    const body = det.querySelector('.lbody');
+    const c = lCache[l.id];
+    if (c && Date.now() - c.t < 60000) { body.innerHTML = c.html; return }
+    body.innerHTML = '<div class="lhead">henter…</div>';
+    hentListe(l).then(d => {
+      const rader = l.gjeng ? (d[l.gjeng] || []) : ((d.on !== false && d.rows) ? d.rows : null);
+      if (!rader || !rader.length) {
+        body.innerHTML = `<div class="lhead">${l.id === '603' ? 'ingen uke pågår' : 'tom / utilgjengelig'}</div>`;
+        return;
+      }
+      const rs = rader.map(x => ({ name: x.name, tag: x.tag, me: !!x.me, v: x[l.v],
+        ekstra: x.rankName || (l.id === '603' && x.tries != null ? x.tries + ' fors.' : '') }));
+      const f = l.fmt, MAX = 20;
+      let html = `<div class="lhead">${esc(d.label || '')}${d.ends ? ' · slutter ' + new Date(d.ends * 1000).toLocaleDateString('nb-NO') : ''}${d.players ? ' · ' + d.players + ' spillere' : ''}</div>`;
+      html += rs.slice(0, MAX).map((r, i) => `<div class="lrow${r.me ? ' me' : ''}"><span>${i + 1}. ${i === 0 ? '♛ ' : ''}${esc(r.name || '?')}${r.tag ? ` <span class="ltag">[${esc(r.tag)}]</span>` : ''}${r.ekstra ? ` <span class="lhead">${esc(r.ekstra)}</span>` : ''}</span><span>${f(r.v)}</span></div>`).join('');
+      const mp = l.gjeng ? (() => { const i = rs.findIndex(r => r.me); return i < 0 ? 0 : i + 1 })() : (d.mypos | 0);
+      const mer = rs.find(r => r.me);
+      if (mer && mp > MAX) html += `<div class="lrow me"><span>${mp}. ${esc(mer.name)}</span><span>${f(mer.v)}</span></div>`;
+      if (mp) html += `<div class="lhead">du: pos ${mp}${mer ? ' · ' + f(mer.v) : ''}</div>`;
+      body.innerHTML = html;
+      lCache[l.id] = { t: Date.now(), html };
+      const n1 = rs[0];
+      det.querySelector('.linfo').textContent = mp ? `du ${mp}.` : `#1 ${String(n1.name || '?').slice(0, 12)} ${f(n1.v)}`;
+    }).catch(e => { body.innerHTML = `<div class="lhead">feil: ${esc(e.message)}</div>` });
+  }
+  const lBox = $('#lgLister');
+  lBox.innerHTML = LISTER.map(l => `<details data-l="${l.id}"><summary>${esc(l.navn)}<span class="linfo"></span></summary><div class="lbody"><div class="lhead">—</div></div></details>`).join('');
+  lBox.querySelectorAll('details').forEach(det => {
+    det.addEventListener('toggle', () => { if (det.open) tegnListe(LISTER.find(x => x.id === det.dataset.l), det) });
+  });
 
   // ---------- status ----------
   $('#lgStat').onclick = async () => {
