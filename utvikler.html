@@ -40,7 +40,6 @@
   .fk{color:#e6b800}
   .nr{color:#556}
   aside{position:fixed;right:10px;top:44px;bottom:10px;width:420px;background:#181826;border:1px solid #3a3a55;border-radius:6px;padding:12px;overflow:auto;display:none;z-index:5}
-  #tmListe{max-height:280px;overflow:auto}
   aside h3{margin:10px 0 4px;color:#ffe600;font-size:12px}
   aside code{color:#9fd;background:#0d0d15;padding:1px 4px;border-radius:3px;display:inline-block;margin:1px 0}
   aside .x{float:right}
@@ -50,7 +49,6 @@
 <header>
   <button id="bMappe" class="main">📂 Velg mappe</button>
   <span class="navn" id="stMappe">ingen mappe valgt</span>
-  <button id="bTM">🧩 Tampermonkey</button>
   <button id="bHjelp">❓ Hjelp / kommandoer</button>
 </header>
 <main>
@@ -65,7 +63,6 @@
       <button id="bSjekk">✅ Sjekk</button>
       <button id="bForklar">🎯 Forklar</button>
       <button id="bPaaNytt">🔄 Les på nytt</button>
-      <button id="bTilProj" hidden>⬇ Til prosjektet</button>
     </div>
     <div id="editor" hidden><pre id="gutter">1</pre><textarea id="ta" spellcheck="false" placeholder="Velg en fil til venstre …"></textarea></div>
     <div id="status"></div>
@@ -78,7 +75,7 @@
 <aside id="hjelp">
   <button class="x" onclick="document.getElementById('hjelp').style.display='none'">✕</button>
   <h3>I dette verktøyet</h3>
-  📂 velger mappen · klikk fil → rediger · 💾 skriver tilbake til DISKEN · ✅ sjekker syntaks (JS/MJS/JSON) · 🎯 forklarer linjene · 🔍 søker i alle filer · 🧩 Tampermonkey-panel: les eksport-zip med ALLE installerte script. Mappen huskes — «🔒 Koble til igjen» neste gang (Chrome spør om tillatelse én gang per dag).<br><br>
+  📂 velger mappen · klikk fil → rediger · 💾 skriver tilbake til DISKEN · ✅ sjekker syntaks (JS/MJS/JSON) · 🎯 forklarer linjene · 🔍 søker i alle filer. Mappen huskes — «🔒 Koble til igjen» neste gang (Chrome spør om tillatelse én gang per dag).<br><br>
   <h3>Filer som virker direkte når de lagres</h3>
   <code>gang.mjs</code> <code>gang-all.mjs</code> <code>speedrun.mjs</code> <code>ach2.js</code> <code>onkel/ach-run.mjs</code> — leses fra disk hver gang de starter.<br>
   <h3>Krever gjenbygging etter lagring</h3>
@@ -93,17 +90,6 @@
   <code>touch ~/.local/share/lopegutten-bot/onkel/STOP-ach</code> — stopper ach-kjeden<br>
   <h3>Bots som kjører i nettleseren</h3>
   Panelet (#lgBot) på lopegutten.com: ⭐ Alt = hele gjengrunden · 🎨 Mal-fanen maler spillet · hurtigtaster 1–9 og ~.
-</aside>
-<aside id="tmPanel">
-  <button class="x" onclick="document.getElementById('tmPanel').style.display='none'">✕</button>
-  <h3>🧩 Installerte script fra Tampermonkey</h3>
-  Nettlesersikkerheten nekter en side å lese Tampermonkey direkte — den offisielle veien er eksporten:<br>
-  1. Tampermonkey-dashboardet → <b>⚙ Verktøy</b> → <b>Eksporter til fil</b> (zipen inneholder ALLE installerte script)<br>
-  2. Velg zipen her ↓ — alle script listes med navn og versjon.<br>
-  3. Klikk et script for å lese/forklare det — «⬇ Til prosjektet» lagrer en redigerbar kopi.<br>
-  <div style="margin:8px 0"><label style="display:inline-block"><input type="file" id="fZip" accept=".zip" style="display:none">📦 Velg TM-eksport (.zip)</label></div>
-  <div id="tmListe"></div>
-  <div style="color:#677;font-size:11px;margin-top:6px">Merk: script kan ikke skrives TILBAKE til Tampermonkey — dette prosjektet installerer du på nytt fra <code>~/lopegutten.user.js</code>, slik det alltid har vært.</div>
 </aside>
 <script>
 'use strict';
@@ -154,19 +140,6 @@ function list(){
 
 // ---- editor ----
 async function apne(f){
-  if (f.ref) {
-    aktiv = f;
-    ta.value = f.tekst; dirty = false;
-    $('edNavn').textContent = '🧩 ' + f.sti;
-    $('edTopp').hidden = $('editor').hidden = false;
-    $('bTilProj').hidden = false;
-    $('forklar').style.display = 'none';
-    stat.textContent = 'installert i Tampermonkey — kan ikke skrives tilbake; ⬇ Til prosjektet lagrer en redigerbar kopi';
-    feilEl.textContent = '';
-    gutNummer(); list();
-    return;
-  }
-  $('bTilProj').hidden = true;
   try {
     const s = await f.h.getFile();
     let t = await s.text();
@@ -191,7 +164,6 @@ ta.addEventListener('input', () => { dirty = true; gutNummer(); if ($('forklar')
 ta.addEventListener('scroll', () => { gut.scrollTop = ta.scrollTop });
 async function lagre(){
   if (!aktiv) return;
-  if (aktiv.ref) { stat.textContent = 'TM-script kan ikke skrives tilbake til Tampermonkey — bruk ⬇ Til prosjektet først'; return }
   try {
     const w = await aktiv.h.createWritable(); await w.write(ta.value); await w.close();
     dirty = false; stat.textContent = '💾 lagret til ' + aktiv.sti + ' — ' + new Date().toLocaleTimeString('no');
@@ -239,85 +211,6 @@ async function grep(){
     ta.scrollTop = Math.max(0, (linje - 4) * hoyde);
   });
 }
-
-// ---- 🧩 Tampermonkey: les eksport-zip med alle installerte script ----
-let tmScripter = [];
-$('bTM').onclick = () => { const p = $('tmPanel'); p.style.display = p.style.display === 'block' ? 'none' : 'block' };
-$('bTilProj').onclick = async () => {
-  if (!aktiv || !aktiv.ref) return;
-  try {
-    const rotnavn = aktiv.sti.split(' — ')[0].replace(/[^\w.-]+/g, '_').slice(-60) || 'script.user.js';
-    const fh = await showSaveFilePicker({ suggestedName: rotnavn.endsWith('.user.js') ? rotnavn : rotnavn + '.user.js', startIn: rot || undefined });
-    const w = await fh.createWritable(); await w.write(ta.value); await w.close();
-    filer.push({ sti: fh.name, h: fh });
-    aktiv = { sti: fh.name, h: fh };
-    $('edNavn').textContent = fh.name;
-    $('bTilProj').hidden = true;
-    stat.textContent = '⬇ kopi lagret i prosjektet — nå kan du redigere og 💾 som vanlig';
-    list();
-  } catch (e) { if (e && e.name !== 'AbortError') stat.textContent = 'klarte ikke lagre: ' + (e && e.message || e) }
-};
-async function lesZip(file){
-  const buf = new Uint8Array(await file.arrayBuffer());
-  const dv = new DataView(buf.buffer), td = new TextDecoder();
-  let eo = -1;
-  for (let i = buf.length - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50) { eo = i; break }
-  if (eo < 0) throw new Error('fant ikke zip-slutt (er dette en zip?)');
-  const n = dv.getUint16(eo + 6, true), cdOff = dv.getUint32(eo + 16, true);
-  const entries = [];
-  let p = cdOff;
-  for (let k = 0; k < n; k++) {
-    if (dv.getUint32(p, true) !== 0x02014b50) break;
-    const met = dv.getUint16(p + 8, true), csize = dv.getUint32(p + 20, true);
-    const nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true), cmtLen = dv.getUint16(p + 32, true);
-    const navn = td.decode(buf.slice(p + 46, p + 46 + nameLen)), lho = dv.getUint32(p + 42, true);
-    entries.push({ navn, met, csize, lho });
-    p += 46 + nameLen + extraLen + cmtLen;
-  }
-  const ut = [];
-  for (const e of entries) {
-    const nl2 = dv.getUint16(e.lho + 26, true), el2 = dv.getUint16(e.lho + 28, true);
-    const data = buf.slice(e.lho + 30 + nl2 + el2, e.lho + 30 + nl2 + el2 + e.csize);
-    let txt;
-    if (e.met === 0) txt = td.decode(data);
-    else txt = td.decode(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
-    ut.push({ navn: e.navn, tekst: txt });
-  }
-  return ut;
-}
-$('fZip').onchange = async e => {
-  const f = e.target.files[0];
-  e.target.value = '';
-  if (!f) return;
-  try {
-    const entries = await lesZip(f);
-    const scripter = [];
-    for (const en of entries) {
-      if (/\.user\.js$/i.test(en.navn)) {
-        const m = en.tekst.match(/@name\s+(.+)/), v = en.tekst.match(/@version\s+(.+)/);
-        scripter.push({ navn: (m && m[1].trim()) || en.navn, versjon: (v && v[1].trim()) || '?', tekst: en.tekst });
-      } else if (/\.json$/i.test(en.navn) && /^\s*[\[{]/.test(en.tekst)) {
-        try {
-          const j = JSON.parse(en.tekst);
-          const arr = Array.isArray(j) ? j : (j.scripts || []);
-          if (Array.isArray(arr)) arr.forEach(s => {
-            const kode = s.code || s.source || s.content || '';
-            if (!kode) return;
-            const meta = s.meta || {};
-            const hent = x => x == null ? null : (Array.isArray(x) ? x[0] : x);
-            scripter.push({ navn: s.name || hent(meta.name) || s.filename || en.navn, versjon: s.version || hent(meta.version) || '?', tekst: kode });
-          });
-        } catch (_) {}
-      }
-    }
-    tmScripter = scripter;
-    $('tmListe').innerHTML = scripter.length
-      ? scripter.map((s, i) => `<div class="treff" data-i="${i}">🧩 ${esc(s.navn)}<span class="linje">v${esc(s.versjon)}</span><span class="linje">${(s.tekst.length / 1024).toFixed(0)} KB</span></div>`).join('')
-      : '<div class="treff">fant ingen script i zipen — er dette en TM-eksport?</div>';
-    $('tmListe').querySelectorAll('.treff[data-i]').forEach(el => el.onclick = () => { const s = tmScripter[+el.dataset.i]; apne({ sti: s.navn + ' — installert', ref: true, tekst: s.tekst }) });
-    stat.textContent = '🧩 ' + scripter.length + ' script lest fra Tampermonkey-eksporten';
-  } catch (err) { stat.textContent = 'klarte ikke lese zip: ' + (err && err.message || err) }
-};
 
 // ---- forklaringsordbok (samme som i boks-designeren) ----
 const DICT = [
