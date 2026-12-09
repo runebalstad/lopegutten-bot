@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<title>Boks-designer — lær å lage flytende bokser</title>
+<style>
+  body{background:#1a1a2e;color:#e8e8e8;font:14px/1.5 'IBM Plex Mono',monospace;margin:0;padding:24px}
+  h1{color:#ffe600;font-size:18px} p{color:#9aa3b5;max-width:640px}
+  #wrap{display:flex;gap:32px;flex-wrap:wrap;align-items:flex-start}
+  #ctl{width:300px}
+  label{display:block;margin:10px 0 2px;color:#bbb;font-size:12px}
+  input[type=range]{width:100%} input[type=color]{width:44px;height:24px;padding:0;border:0;background:none;vertical-align:middle}
+  code{background:#000;padding:1px 5px;border-radius:3px;color:#ffe600}
+  /* Forhåndsvisningen er en EKTE flytende boks — samme oppskrift som bot-panelet */
+  #boks{position:relative;width:232px;background:#111;border:2px solid #ffe600;color:#e8e8e8;
+        font:11px/1.3 'IBM Plex Mono',monospace;box-shadow:0 4px 18px #000a;border-radius:0}
+  #boks .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:#1d1d1d}
+  #boks .hd b{flex:1;color:#ffe600} #boks .dot{width:8px;height:8px;border-radius:50%;background:#3f3}
+  #boks .bd{padding:6px 8px 8px}
+  #boks .row{display:flex;gap:6px;margin:6px 0}
+  #boks button{flex:1;font:700 11px 'IBM Plex Mono',monospace;padding:5px 3px;border:0;cursor:pointer;background:#2a2a2a;color:#eee}
+  #boks button.main{background:#ffe600;color:#000}
+  #boks .lg{color:#9aa3b5;font-size:11px;border-top:1px solid #333;padding-top:4px;margin-top:4px}
+  #css{width:100%;height:170px;background:#000;color:#9fe29f;border:1px solid #444;font:11px monospace;margin-top:14px}
+  #kop{margin-top:6px;width:100%;padding:8px;background:#ffe600;border:0;font-weight:700;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>🎛 Boks-designer</h1>
+<p>En flytende boks er bare <b>4 ingredienser</b>: <code>position:fixed</code> (henger fast i hjørnet),
+<code>z-index</code> (ligger over spillet), en <code>&lt;div&gt;</code> med innhold, og <code>onclick</code>
+på knappene. Bredde er <code>width</code> — resten er pynt. Drag i glidene, se boksen til høyre,
+trykk «Kopier CSS» når du er fornøyd.</p>
+<div id="wrap">
+  <div id="ctl">
+    <label>Bredde: <span id="vB"></span>px</label><input type="range" id="bredde" min="150" max="420" value="232">
+    <label>Skriftstørrelse: <span id="vF"></span>px</label><input type="range" id="font" min="9" max="16" value="11">
+    <label>Avrunding (radius): <span id="vR"></span>px</label><input type="range" id="radius" min="0" max="16" value="0">
+    <label>Bakgrunn <input type="color" id="bakgrunn" value="#111111">
+          Kant <input type="color" id="kant" value="#ffe600">
+          Toppfelt <input type="color" id="topp" value="#1d1d1d"></label>
+    <label>Gjennomsiktighet: <span id="vO"></span>%</label><input type="range" id="opas" min="50" max="100" value="100">
+    <textarea id="css" readonly></textarea>
+    <button id="kop">📋 Kopier CSS</button>
+  </div>
+  <div>
+    <div id="boks">
+      <div class="hd"><span class="dot"></span><b>MIN BOKS</b><span>–</span></div>
+      <div class="bd">
+        <div class="row"><button class="main">▶ SPILL</button></div>
+        <div class="row"><button>☀ 1 DAG</button><button>🌙 1 UKE</button></div>
+        <div class="row"><button>📰 UKENS</button><button>🎰 PUMP</button></div>
+        <div class="lg">Slik ser boksen ut med tallene dine.<br>Knappene gjør ingenting her — dette er bare designen.</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const hex2a = (h, o) => { const n = parseInt(h.slice(1), 16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${o/100})`; };
+function tegn() {
+  const b = $('bredde').value, f = $('font').value, r = $('radius').value,
+        bak = $('bakgrunn').value, kant = $('kant').value, topp = $('topp').value, o = $('opas').value;
+  $('vB').textContent = b; $('vF').textContent = f; $('vR').textContent = r; $('vO').textContent = o;
+  const s = $('boks').style;
+  s.width = b + 'px'; s.fontSize = f + 'px'; s.borderRadius = r + 'px';
+  s.borderColor = kant; s.background = hex2a(bak, o);
+  $('boks').querySelector('.hd').style.background = topp;
+  $('boks').querySelectorAll('button').forEach(x => { if (!x.classList.contains('main')) x.style.fontSize = f + 'px' });
+  $('css').value =
+`#minBoks{position:fixed;right:10px;bottom:10px;z-index:2147483647;
+  width:${b}px;background:${hex2a(bak,o)};color:#e8e8e8;
+  border:2px solid ${kant};border-radius:${r}px;
+  font:${f}px/1.3 'IBM Plex Mono',monospace;box-shadow:0 4px 18px #000a}
+#minBoks .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:${topp}}
+#minBoks .row{display:flex;gap:6px;margin:6px 0}
+#minBoks button{flex:1;padding:5px 3px;border:0;cursor:pointer;background:#2a2a2a;color:#eee}`;
+}
+for (const id of ['bredde','font','radius','bakgrunn','kant','topp','opas']) $(id).oninput = tegn;
+tegn();
+$('kop').onclick = () => { navigator.clipboard.writeText($('css').value); $('kop').textContent = '✅ Kopiert!'; setTimeout(() => $('kop').textContent = '📋 Kopier CSS', 1200) };
+</script>
+</body>
+</html>
