@@ -10,7 +10,7 @@ const say = s => { try { (globalThis.EX_SAY || (() => {}))('A2 ' + s) } catch (_
 // Beskytt ransdialoger (.rnslip) mot å bli lukket av closeAll() i bakgrunnssteg når rnQueue åpner kassett midt i en pause
 const _ca = globalThis.closeAll;
 globalThis.closeAll = async () => {
-  if (await X(() => !!document.querySelector('#veil:not([hidden]) #slip.rnslip') && !!document.querySelector('#slip.rncasx, #slip .rnfolder, #slip .rnplans, #slip .rndil'))) return;
+  if (await X(() => !!document.querySelector('#veil:not([hidden]) #slip.rnslip') && !!document.querySelector('#slip.rncasx, #slip .rnfolder, #slip .rnplans, #slip .rndil, #slip .rnopt, #slip .rntasks, #slip .rnhot2, #slip .rnnews'))) return;
   return _ca();
 };
 const clickSel = sel => X(s => { const b = document.querySelector(s); if (b && !b.disabled && !b.classList.contains('no') && !b.classList.contains('off')) { b.click(); return true } return false }, sel);
@@ -31,6 +31,7 @@ function rnPickOpt(t, opts, left) {
   if (t === 'skilt') return (left >= 6 && ok(1)) || ok(2);
   if (t === 'tunn') return (left >= 10 && ok(1)) || ok(2) || ok(0);
   if (t === 'hvelv') return (left >= 10 && ok(0)) || ok(2);
+  if (t === 'kr') { const st = rx(/Bomber fra lageret|from your stock/i); return st || ok(0) } // lager-bomber med en gang, ellers Grorud (5 dager); aldri reis-og-kjøp
   if (['dress', 'tegn', 'strom', 'kort', 'akkr', 'ski', 'y2k'].includes(t)) return ok(0);
   return null;
 }
@@ -100,10 +101,18 @@ async function endgameStep(inf) {
 }
 async function rnDialog(inf) {
   { const k = inf.title + '|' + inf.btns.map(b => b.t).join(','); if (k !== rnLast) { rnLast = k; say('ran-dialog: ' + inf.title.slice(0, 60) + ' [' + inf.btns.map(b => b.t + (b.dis ? '(av)' : '')).join(' / ').slice(0, 120) + ']') } }
+  // SPINELEN: klikk via rammeverkets clickIdx (inf.btns er live snapshot) — direkte selectorer feiler
+  // fordi slippen kan ha blukket/rendret annerledes enn snapshot-en. Fiksen som får «Jeg er med» til å tre.
+  {
+    const jb = inf.btns.find(b => !b.dis && /Jeg er med|Bli med|MED PÅ/i.test(b.t));
+    if (jb) { await globalThis.clickIdx(jb.i); say('ran: MED på ' + inf.title.slice(0, 44)); return 'rn-join' }
+    const kb = inf.btns.find(b => !b.dis && /Spill av|Åpne mappa/i.test(b.t));
+    if (kb && /TVEITA-GUTTA|KASSETT/i.test(inf.title.toUpperCase())) { await globalThis.clickIdx(kb.i); say('ran: kassett → ' + kb.t); return 'rn-kassett' }
+  }
   const v = await X(() => { const s = document.querySelector('#slip'); if (!s) return null; const C = S && S.rn && S.rn.cur;
     return { plan: !!s.querySelector('.rnplan[data-rp]'), tasks: [...s.querySelectorAll('.rntask button[data-rt]')].filter(b => !b.disabled).map(b => b.dataset.rt),
       opts: [...s.querySelectorAll('.rnopt[data-ro]')].map(b => ({ i: b.dataset.ro, t: b.innerText.replace(/\s+/g, ' ').slice(0, 110), dis: b.disabled || b.classList.contains('off') })),
-      ag3: (S && S.weapons && S.weapons.ak) | 0, left: C ? Math.max(0, C.dd - S.day) : 30 } });
+      ag3: (S && S.weapons && S.weapons.ak) | 0, hp: C ? C.plan : null, bom: (S && S.inv) ? (S.inv.bom | 0) : 0, left: C ? Math.max(0, C.dd - S.day) : 30 } });
   if (!v) return null;
   if (v.plan) {
     if ((await clickSel('#slip .rnplan[data-rp="stille"]')) || (await clickSel('#slip .rnplan[data-rp="rask"]'))) { say('ran: valgte plan'); return 'rn-plan' }
@@ -112,13 +121,13 @@ async function rnDialog(inf) {
     const rei = v.opts.find(o => /Reidar/i.test(o.t)); if (rei) { await clickSel(`#slip .rnopt[data-ro="${rei.i}"]`); say('ran: baggen til Reidar'); return 'rn-reidar' }
     const t = AST.task; let o = t ? rnPickOpt(t, v.opts, v.left) : null;
     if (!o && /PROBLEM|TROUBLE/i.test(inf.title)) { const pick = /dynamitt|tusen2|Rådhusplassen/i.test(inf.body) ? '1' : '0'; o = v.opts.find(o => o.i === pick && !o.dis) || v.opts.find(o => !o.dis) }
-    if (!o) o = v.opts.find(o => !o.dis && !/Press|Stjel|Kjøp AG-3|Kjøp den/i.test(o.t)) || null;
+    if (!o) o = v.opts.find(o => !o.dis && !/Press|Stjel|Kjøp AG-3|Kjøp den|Reis og kjøp|Travel and buy/i.test(o.t)) || null;
     if (o) { await clickSel(`#slip .rnopt[data-ro="${o.i}"]`); say(`ran: ${t || 'valg'} → ${o.t.slice(0, 50)}`); AST.task = null; return 'rn-opt' }
     if (t) AST.skip[t] = (globalThis.__day | 0); AST.task = null;
     const c = await clickBtn(/^Lukk|^Close/); if (c) return 'rn-optclose';
   }
   if (v.tasks.length) {
-    const want = v.tasks.filter(t => !RN_SKIP.has(t) && AST.skip[t] !== (globalThis.__day | 0));
+    const want = v.tasks.filter(t => (t === 'kr' ? v.hp === 'hard' : !RN_SKIP.has(t)) && AST.skip[t] !== (globalThis.__day | 0)); // kr er påkrevd på HVELVET/BILDØRA (hard)
     if (want.includes('vap') && v.ag3 < 4) { AST.needAg3 = true; want.splice(want.indexOf('vap'), 1) }
     const order = ['ins', 'bil', 'radio', 'akkr', 'ski', 'y2k', 'hvelv', 'fork', 'nok', 'dress', 'tegn', 'nisse', 'skilt', 'strom', 'kort', 'tunn', 'vap'];
     const t = order.find(x => want.includes(x)) || want[0];
@@ -132,7 +141,7 @@ async function rnDialog(inf) {
   if (joinBtn) { say('ran: MED (eksplisitt) på ' + inf.title.slice(0, 44)); return 'rn-join' }
   if (/TVEITA-GUTTA|TRANSPORT/i.test(inf.title.toUpperCase())) {
     const ok = await X(() => { const s = document.querySelector('#slip'); if (!s) return null;
-      const b = [...s.querySelectorAll('footer button,.body button')].filter(b => b.offsetParent && !b.disabled && !/nei takk|avbryt|lukk|senere/i.test(b.innerText))[0];
+      const b = [...s.querySelectorAll('footer button,.body button')].filter(b => b.offsetParent && !b.disabled && !/nei takk|avbryt|lukk|senere|ta alt|take.*now|søkelys|heat/i.test(b.innerText))[0];
       if (b) { b.click(); return 1 } return 0 });
     if (ok) { say('transport: med på kuppet'); return 'rn-transport' }
   }
