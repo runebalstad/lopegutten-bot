@@ -216,7 +216,7 @@ async function atkDist(id) {
     for (const k of ['alt', 'vapen', 'torp', 'venner']) { const c = document.querySelector(`#slip .fzc[data-fz="${k}"]:not(.off)`); if (c) { c.click(); break } }
     const dm = (document.querySelector('#slip .fa-dial b')?.textContent || '').match(/(\d{1,3})\s*%/);
     const p = dm ? +dm[1] : (+(document.querySelector('#slip .skmeter')?.dataset?.p || 0));
-    if (p < 60) { document.querySelector('#slip .fzx, #slip #skL')?.click(); return 'low:' + p }
+    if (p < 50) { document.querySelector('#slip .fzx, #slip #skL')?.click(); return 'low:' + p } // «det kan gå begge veier» godtas, ren håp gjør ikke
     const r = document.querySelector('#slip #skR');
     if (r && !r.disabled) { r.click(); return 'fight:' + p }
     return 'noskR';
@@ -334,13 +334,15 @@ async function leverStep(s) {
   return r.moved > 0 ? `lever +${Math.round(r.moved / 1e6)}M til selgerne` : null;
 }
 
-// ---- gang to 2000 makt (10 per firepower) and all six districts (500 each), as Gudfar ----
+// ---- gang til 2000 makt (10 per slagkraft) og alle seks bydeler (500 hver), som Gudfar.
+//      Én fullstyrke-runde per måned (bydel-nedkjøling er 30 dager i spillet): kjøp gear/helikopter
+//      først, så angrip de rival-eldte bydelene med ALT (helikopter + våpen + torp + venner).
 async function gangStep(s) {
-  if (s.rank < 5 || s.day - (ST.lastGang ?? -99) < 20) return null;
+  if (s.rank < 5 || s.day - (ST.lastGang ?? -99) < 30) return null;
   ST.lastGang = s.day;
   const g = await X(() => ({
     slag: slag(), m: S.money,
-    free: DISTRICTS.filter(d => !(S.dist || {})[d.id] && (typeof canAttack !== 'function' || (canAttack(d.id) && !atkCooling(d.id))) && (typeof winP !== 'function' || winP(slag(), rivalStr(d.id) || 20) >= 0.65)).map(d => d.id),
+    free: DISTRICTS.filter(d => !(S.dist || {})[d.id] && (typeof canAttack !== 'function' || (canAttack(d.id) && !atkCooling(d.id))) && (typeof winP !== 'function' || winP(slag(), rivalStr(d.id) || 20) >= 0.5)).map(d => d.id),
   }));
   const out = [];
   if (g.slag < 200 && g.m > 3e6) {
@@ -567,7 +569,7 @@ globalThis.mainAction = async () => {
   const s = await X(() => S ? { day: S.day, date: dayDate(S.day).toISOString().slice(0, 10), rank: S.rankIdx, money: S.money, vif: !!(S.vif && S.vif.own), hasBet: !!(S.ulk && S.ulk.bet), imp: !!S.imp, wk: !!S.wk } : null);
   if (s && !s.wk) {
     try {
-      const r = (await weaponStep(s)) || (await distTakeStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await leverStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await heliStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
+      const r = (await weaponStep(s)) || (await heliStep(s)) || (await distTakeStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await leverStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
       if (r) return r;
     } catch (e) { log('ERR ' + String(e).slice(0, 120)); try { await closeAll() } catch (_) {} }
   }
