@@ -38,6 +38,17 @@
   #utdata{width:620px;margin-top:10px}
   textarea{width:100%;background:#000;color:#9fe29f;border:1px solid #444;font:11px monospace;box-sizing:border-box}
   #css{height:230px} #js{height:90px;display:none}
+  #kode{height:330px;color:#cde;background:#0a0a12;border-radius:6px}
+  #kodefelt{width:620px;border-color:#3a3a54}
+  #kodefelt .rad{flex-wrap:wrap}
+  #kodefelt .rad button{margin:2px 6px 2px 0;padding:6px 10px;border:1px solid #555;background:#1e1e2c;color:#eee;border-radius:5px;cursor:pointer;font:11px monospace}
+  #kodefelt .rad button:hover{border-color:#ffe600;color:#ffe600}
+  #kodeStatus{color:#8f8;font-size:11px}
+  #forklaring{display:none;background:#0a0a12;border:1px solid #334;border-radius:6px;padding:10px 12px;color:#cde;font:11px/1.9 monospace;white-space:pre-wrap;max-height:330px;overflow-y:auto}
+  #forklaring .fk{color:#ffe600}
+  #forklaring .nr{color:#556}
+  #prov{display:none;width:618px;height:300px;border:1px solid #444;border-radius:6px;background:#14141f;margin-top:6px}
+  #kodefeil{color:#f66;font-size:11px;margin-top:4px;min-height:14px}
   #knapper button{margin:6px 4px 0 0;padding:8px 12px;border:0;font-weight:700;cursor:pointer;border-radius:5px}
   #kop{background:#ffe600} #nullst{background:#333;color:#eee} #hjel{background:#1e293b;color:#9fd}
   #hjelp{display:none;background:#000;color:#cde;border:1px solid #345;border-radius:6px;padding:10px 14px;margin-top:8px;font-size:12px;line-height:1.7}
@@ -164,6 +175,22 @@ seg i et falskt spillbilde så du ser plasseringen ekte.</p>
         <b>:hover</b> — stilen som gjelder mens musen er over elementet.<br>
         <b>@keyframes</b> — en animasjon (her: gløden pulserer).
       </div>
+      <fieldset id="kodefelt"><legend>📄 Selve scriptet — endre, forklar, prøv</legend>
+        <div class="rad">
+          <button id="kFor">🎯 Forklar hver linje</button>
+          <button id="kProv">▶ Prøv koden</button>
+          <button id="kFraGen">↩ Fra glidene</button>
+          <button id="kLagre">💾 Lagre endringer</button>
+          <button id="kFil">📁 Lagre fil til lopegutten-bot</button>
+          <button id="kInst">📥 Installer/oppgrader i Tampermonkey</button>
+          <button id="kDrakt">🎨 Lag lgBot-drakt av designet</button>
+          <span id="kodeStatus"></span>
+        </div>
+        <textarea id="kode" spellcheck="false"></textarea>
+        <div id="kodefeil"></div>
+        <pre id="forklaring"></pre>
+        <iframe id="prov" sandbox="allow-scripts allow-modals"></iframe>
+      </fieldset>
     </div>
   </div>
 </div>
@@ -326,6 +353,218 @@ $('hjel').onclick = () => { const h = $('hjelp'); h.style.display = h.style.disp
 
 // holder den ekstra <style>-teksten (hover/puls)
 const stX = document.createElement('style'); stX.id = 'stil-extra'; document.head.appendChild(stX);
+// ---- KODEDEL: hele scriptet, forklaringer og prøve-kjøring ----
+const kode = $('kode'), fork = $('forklaring'), prov = $('prov'), kStat = $('kodeStatus'), kFeil = $('kodefeil');
+let kodeDirty = false;
+
+function lagKode(){ // bygger et ekte Tampermonkey-script med glidenes verdier bakt inn
+  const ver = '1.' + (localStorage.getItem('boksDesVer') || '1');
+  const b = posCss(), sk = `${S.sx}px ${S.sy}px ${S.sblur}px ${hex2a(S.sfarge,70)}`;
+  const bak = S.grad ? `linear-gradient(${S.gradv}deg,${S.bakgrunn},${S.bakgrunn2})` : S.bakgrunn;
+  const glow = S.glow > 0 ? `,0 0 ${S.glow}px ${S.kant}` : '';
+  return [
+  '// ==UserScript==',
+  '// @name         Min boks',
+  '// @version      ' + ver,
+  '// @match        https://lopegutten.com/*',
+  '// @run-at       document-end',
+  '// @grant        none',
+  '// ==/UserScript==',
+  '',
+  '(function () {',
+  '  // ---------- 1) CSS: hvordan boksen SER ut ----------',
+  "  const stil = document.createElement('style');",
+  '  stil.textContent = `',
+  '    #minBoks{position:fixed;' + b + 'z-index:' + S.z + ';',
+  '      width:' + S.bredde + 'px;background:' + bak + ';color:' + S.tekstf + ';',
+  '      border:' + S.kantb + 'px ' + S.kants + ' ' + S.kant + ';border-radius:' + S.radius + 'px;',
+  "      font:" + (S.fet ? '700' : '400') + ' ' + S.font + 'px/' + (S.linje/10) + ' ' + S.familie + ';',
+  '      opacity:' + (S.opas/100) + ';box-shadow:' + sk + glow + ';}',
+  '    #minBoks .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:' + S.topp + ';}',
+  '    #minBoks .hd b{flex:1;color:' + S.tittelf + ';}',
+  '    #minBoks .bd{padding:6px 8px 8px;}',
+  '    #minBoks .row{display:flex;gap:6px;margin:6px 0;}',
+  '    #minBoks button{flex:1;padding:5px 3px;border:0;cursor:pointer;border-radius:' + Math.min(S.radius,14) + 'px;',
+  '      background:' + S.knappf + ';color:' + S.knappt + ';font:' + (S.fet ? '700' : '400') + ' ' + S.font + 'px ' + S.familie + ';}',
+  '    #minBoks button.main{background:' + S.hovedf + ';color:#000;}',
+  '    #minBoks .lg{color:' + S.loggf + ';border-top:1px solid ' + S.kant + '44;padding-top:4px;margin-top:4px;}',
+  '  `;',
+  '  document.head.appendChild(stil);',
+  '',
+  '  // ---------- 2) HTML: boksen og innholdet ----------',
+  "  const boks = document.createElement('div');",
+  "  boks.id = 'minBoks';",
+  '  boks.innerHTML = `',
+  '    <div class="hd">● <b>' + (S.versaler ? S.tittel.toUpperCase() : S.tittel) + '</b></div>',
+  '    <div class="bd">',
+  '      <div class="row"><button class="main" data-gjor="spill">▶ SPILL</button></div>',
+  '      <div class="row"><button data-gjor="dag">☀ 1 DAG</button><button data-gjor="uke">🌙 1 UKE</button></div>',
+  '      <div class="lg">Klikk på en knapp — den gjør (ennå) ingenting.</div>',
+  '    </div>`;',
+  '  document.body.appendChild(boks);',
+  '',
+  '  // ---------- 3) JS: hva knappene GJØR ----------',
+  "  boks.addEventListener('click', e => {",
+  "    const knapp = e.target.closest('button'); if (!knapp) return;",
+  "    const jobb = knapp.dataset.gjor;",
+  "    if (jobb === 'spill') alert('▶ Her kunne SPILL startet boten!');",
+  "    if (jobb === 'dag')   alert('☀ Her kunne 1 DAG lagt deg lavt en dag!');",
+  "    if (jobb === 'uke')   alert('🌙 Her kunne 1 UKE lagt deg lavt en uke!');",
+  '  });',
+  '})();',
+  ].join('\n');
+}
+
+// Forklarings-ordbok: mønster → hva det betyr (treffes på en linje, settes bak den)
+const DICT = [
+  [/position:fixed/, 'boksen festes til SKJERMEN, ikke siden — står i ro når spillet ruller'],
+  [/z-index:\s*([0-9]+)/, m => 'stabel-rekkefølge: ' + m[1] + ' — høyere tall ligger OPPÅ andre; 2147483647 er maks og slår alt'],
+  [/width:/, 'bredden på boksen i piksler'],
+  [/background:/, 'bakgrunnsfargen (eller gradient mellom to farger)'],
+  [/border-radius/, 'avrundete hjørner'],
+  [/border:\s*[0-9]/, 'kanten rundt: tykkelse, stil, farge'],
+  [/box-shadow/, 'skygge bak boksen; samme skygge med lys farge = glød'],
+  [/backdrop-filter/, 'uklargjør alt bak boksen (ser kult med gjennomsiktighet)'],
+  [/\.hd\{/, 'toppfeltets stil (hodet)'],
+  [/\.bd\{/, 'innholdsdelen (kroppen)'],
+  [/\.lg\{/, 'loggfeltet nederst'],
+  [/display:flex/, 'barn ligges på rekke (modern layout)'],
+  [/flex:1/, 'knappene deler bredden likt mellom seg'],
+  [/gap:/, 'luften MELLOM elementene i en rad'],
+  [/padding:/, 'luft INNI elementet (mellom kant og innhold)'],
+  [/margin:/, 'luft UTENFOR elementet'],
+  [/cursor:pointer/, 'musa blir til hånd — «denne kan klikkes»'],
+  [/@name/, 'navnet Tampermonkey viser for scriptet'],
+  [/@match/, 'scriptet kjører BARE på sider som passer dette mønsteret'],
+  [/@run-at/, 'NÅR det starter: document-end = når siden er ferdig lastet'],
+  [/@grant/, 'spesial-rettigheter scriptet ber om (none = ingen)'],
+  [/createElement\('style'\)/, 'lager en usynlig <style>-lapp som CSS-en puttes i'],
+  [/createElement\('div'\)/, 'lager selve boks-div-en (finnes ennå ikke på siden)'],
+  [/appendChild\(stil\)/, 'henger CSS-lappen på dokumentet — stilen gjelder fra nå'],
+  [/appendChild\(boks\)/, 'henger boksen på siden — NÅ dukker den opp på skjermen'],
+  [/innerHTML/, 'fyller boksen med HTML-innhold'],
+  [/addEventListener\('click'/, 'vokter boksen og fanger alle klikk inni den (én lytter for alle knappene)'],
+  [/closest\('button'\)/, 'finner knappen klikket traff; null = du klikket ved siden av'],
+  [/dataset\./, 'leser data-…-attributtet: knappen sin «oppgave»'],
+  [/alert\(/, 'viser en meldingsboks — her bytter du inn ekte kode senere'],
+  [/\(function \(\) \{/, 'innpakning: alt inni her er privat — rotet ikke med spillets egne variabler'],
+  [/e\.target/, 'det du faktisk klikket på'],
+  [/const /, 'en variabel som ikke kan byttes ut senere'],
+];
+
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function forklar(){
+  const linjer = kode.value.split('\n');
+  fork.innerHTML = linjer.map((l, i) => {
+    let forkl = '';
+    for (const [re, m] of DICT) { const t = l.match(re); if (t) { forkl = typeof m === 'function' ? m(t) : m; break } }
+    return '<span class="nr">' + String(i + 1).padStart(2, '0') + '</span> ' + esc(l) + (forkl ? '  <span class="fk">⇐ ' + esc(forkl) + '</span>' : '');
+  }).join('\n');
+}
+
+function provKoden(){
+  const html = '<!doctype html><html><head><meta charset="utf-8"><style>' +
+    'body{background:#14141f;color:#556;font:12px monospace;margin:0;padding:12px;height:100vh;box-sizing:border-box}' +
+    '#feil{position:fixed;left:0;right:0;bottom:0;background:#300;color:#f88;font:11px monospace;padding:4px 8px;display:none}' +
+    '</style></head><body>Falskt spill-bilde — boksen din skal dukke opp her.' +
+    '<div id="feil"></div>' +
+    '<script>window.onerror=function(m,s,l){var f=document.getElementById("feil");f.style.display="block";f.textContent="❌ FEIL på linje "+l+": "+m};<\/script>' +
+    '<script>' + kode.value + '<\/script></body></html>';
+  prov.srcdoc = html; prov.style.display = 'block'; kFeil.textContent = '';
+}
+
+kode.addEventListener('input', () => { kodeDirty = true; kStat.textContent = '✏️ endret (ikke lagret)'; forklar() });
+$('kFor').onclick = () => { fork.style.display = fork.style.display === 'block' ? 'none' : 'block'; forklar() };
+$('kProv').onclick = provKoden;
+$('kFraGen').onclick = () => { kode.value = lagKode(); kodeDirty = false; kStat.textContent = '↩ ny kode fra glidene'; forklar() };
+$('kLagre').onclick = () => { localStorage.setItem('boksDesKode', kode.value); kStat.textContent = '💾 lagret i nettleseren'; };
+
+// @version økes før hver lagring/installasjon — det er DETTE Tampermonkey ser for å tilby «Oppdater»
+function navnFraKode(){ return ((kode.value.match(/@name\s+(.+)/) || [])[1] || 'Min boks').trim() }
+function filNavn(){ return navnFraKode().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') }
+function nyVers(){
+  const v = (parseInt(localStorage.getItem('boksDesVer') || '1', 10) || 1) + 1;
+  localStorage.setItem('boksDesVer', v);
+  kode.value = kode.value.replace(/(@version\s+)[0-9.]+/, '$11.' + v);
+  return '1.' + v;
+}
+
+// LAGRING TIL PROSJEKTMAPPA: Chrome lar nettsider på file:// velge mappe med visning til disk.
+// Første gang: naviger til /home/rune/lopegutten-bot — Chrome husker mappa neste gang.
+$('kFil').onclick = async () => {
+  nyVers(); forklar();
+  const fil = filNavn() + '.user.js';
+  try {
+    const fh = await showSaveFilePicker({ suggestedName: fil, types: [{ description: 'Userscript', accept: { 'text/javascript': ['.user.js'] } }] });
+    const w = await fh.createWritable(); await w.write(kode.value); await w.close();
+    kStat.textContent = '📁 lagret: ' + fh.name + ' — åpne filen i nettleseren for å installere';
+  } catch (e) {
+    if (e && e.name === 'AbortError') { kStat.textContent = 'lagring avbrutt'; return }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([kode.value], { type: 'text/x-userscript' })); a.download = fil; a.click();
+    kStat.textContent = '📁 mappevalg utilgjengelig her — filen lå i Nedlastinger, flytt den til lopegutten-bot';
+  }
+};
+
+// INSTALLASJON/OPPGRADERING DIREKTE: blob-URL med .user.js-navn — Tampermonkey fanger den
+// og viser «Installer / Oppdater» (oppdateringen kommer fordi @version nettopp ble økt).
+$('kInst').onclick = () => {
+  const v = nyVers(); forklar();
+  const url = URL.createObjectURL(new Blob([kode.value], { type: 'text/x-userscript' }));
+  const w = window.open(url, '_blank');
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  kStat.textContent = w ? '📥 ' + navnFraKode() + ' v' + v + ' sendt — installer i Tampermonkey-fanen som åpnet' : 'utmeldt: tillat popup-vinduer for denne sida';
+};
+
+// lgBot-DRAKT: samme design, men som CSS-overstyring på det EKTE panelet (#lgBot).
+// Posisjon/du-knuter røres IKKE — panelet styrer selv plassering, dra og minimering.
+$('kDrakt').onclick = () => {
+  const v = (parseInt(localStorage.getItem('boksDesVer') || '1', 10) || 1) + 1; localStorage.setItem('boksDesVer', v);
+  const sk = `${S.sx}px ${S.sy}px ${S.sblur}px ${hex2a(S.sfarge,70)}` + (S.glow > 0 ? `,0 0 ${S.glow}px ${S.kant}` : '');
+  const bak = S.grad ? `linear-gradient(${S.gradv}deg,${S.bakgrunn},${S.bakgrunn2})` : S.bakgrunn;
+  kode.value = [
+  '// ==UserScript==',
+  '// @name         lgBot-drakt (boks-designeren)',
+  '// @version      1.' + v,
+  '// @match        https://lopegutten.com/*',
+  '// @run-at       document-end',
+  '// @grant        none',
+  '// ==/UserScript==',
+  '',
+  '// Maler det ekte lgBot-panelet med designet fra boks-designeren.',
+  '// Rører IKKE plassering, dra eller knappe-logikk — bare utseendet.',
+  '(function () {',
+  "  const st = document.createElement('style');",
+  '  st.textContent = `',
+  '    #lgBot{width:' + S.bredde + 'px;background:' + bak + ';color:' + S.tekstf + ';',
+  '      border:' + S.kantb + 'px ' + S.kants + ' ' + S.kant + ';border-radius:' + S.radius + 'px;',
+  "      font:" + (S.fet ? '700' : '400') + ' ' + S.font + 'px/' + (S.linje/10) + ' ' + S.familie + ';',
+  '      opacity:' + (S.opas/100) + ';box-shadow:' + sk + ';}',
+  '    #lgBot .hd{background:' + S.topp + ';}',
+  '    #lgBot .hd b{color:' + S.tittelf + ';}',
+  '    #lgBot .st{color:' + S.tekstf + ';}',
+  '    #lgBot .tabs{gap:6px;}',
+  '    #lgBot .tb{background:' + S.knappf + ';color:' + S.knappt + ';border-bottom:2px solid ' + S.kant + '55;border-radius:' + Math.min(S.radius,10) + 'px ' + Math.min(S.radius,10) + 'px 0 0;}',
+  '    #lgBot .tb.sel{color:' + S.tittelf + ';border-bottom-color:' + S.kant + ';background:' + S.topp + ';}',
+  '    #lgBot .row button{background:' + S.knappf + ';color:' + S.knappt + ';border-radius:' + Math.min(S.radius,12) + 'px;',
+  '      font:' + (S.fet ? '700' : '400') + ' ' + S.font + 'px ' + S.familie + ';}',
+  '    #lgBot .row button.main{background:' + S.hovedf + ';color:#000;}',
+  '    #lgBot .dd button{background:' + S.topp + ';color:' + S.tekstf + ';}',
+  '    #lgBot .lg{color:' + S.loggf + ';border-top:1px solid ' + S.kant + '44;}',
+  '  `;',
+  '  document.head.appendChild(st);',
+  '})();',
+  ].join('\n');
+  kodeDirty = true; // ikke la glidene overskrive drakten
+  kStat.textContent = '🎨 drakt klar — 💾/📁/📥 gjelder NÅ drakten, «↩ Fra glidene» gir boksen tilbake';
+  forklar();
+};
+
+// Oppstart: lagret kode har forrang, ellers genereres den fra glidene (og følger dem til du redigerer selv)
+kode.value = localStorage.getItem('boksDesKode') || lagKode();
+if (!localStorage.getItem('boksDesKode')) { const _tegn = tegn; tegn = () => { _tegn(); if (!kodeDirty) kode.value = lagKode(); } }
+forklar();
+
 last(S); tegn();
 </script>
 </body>
