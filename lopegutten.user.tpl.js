@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.6.0
-// @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS, PUMP og prestasjons-sjekken (boten fikser manglende kjeder automatisk). 🤝 Gjengkort: nedtrekksmeny med alle kortene, tributt, kamp (med EV-vakt) og gjengjobb. 🏆 Topp: Tekst-TV-listene + send makt/gfd.
+// @version      2.7.0
+// @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS og PUMP. 🤝 Gjengkort: kortmeny, tributt, kamp (EV-vakt), jobb og dagens oversikt for alle kort (rød/oransje/grønn barer, klikkbare rader). 🏆 Topp: Tekst-TV-listene + send makt/gfd.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
 // @match        https://lopegutten.com/*
@@ -38,6 +38,14 @@
     root.dataset.lggIncog = (typeof GM_info !== 'undefined' && GM_info && GM_info.isIncognito) ? '1' : '0';
   };
   publish();
+  // dagens gjengjobb-status: hentes fra den lokale statusserveren (gang.mjs skriver per kort)
+  const hentStatus = () => {
+    if (typeof GM_xmlhttpRequest !== 'function') return;
+    try { GM_xmlhttpRequest({ method: 'GET', url: 'http://127.0.0.1:7788/', timeout: 4000,
+      onload: r => { try { root.dataset.lgGjeng = String(r.responseText || '{}').slice(0, 40000) } catch (_) {} },
+      onerror: () => { try { root.dataset.lgGjeng = '{}' } catch (_) {} } }) } catch (_) {}
+  };
+  hentStatus(); setInterval(hentStatus, 60000);
   document.addEventListener('lggang-save', () => {
     try { const list = JSON.parse(root.dataset.lggSave || '[]'); if (Array.isArray(list) && typeof GM_setValue === 'function') GM_setValue('cards', list) } catch (_) {}
     delete root.dataset.lggSave; publish();
@@ -219,6 +227,15 @@ function pageMain(SRC) {
         #lgBot .kortrad{display:flex;align-items:center;gap:5px;margin:6px 0 2px}
         #lgBot .kortrad b{font-size:10px;color:#888;letter-spacing:.5px;white-space:nowrap}
         #lgBot .kortvelg{flex:1;min-width:0;background:#1a1a1a;color:#eee;border:1px solid #555;padding:4px;font:11px 'IBM Plex Mono',monospace}
+        #lgBot .dagens{margin-top:6px}
+        #lgBot .dagens .drad{display:flex;align-items:center;gap:4px;padding:3px 2px;cursor:pointer;border-bottom:1px solid #2a2a2a}
+        #lgBot .dagens .drad:hover{background:#242424}
+        #lgBot .dagens .dnv{flex:0 0 74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+        #lgBot .dagens .dbar{flex:1;height:9px;background:#111;border:1px solid #444;position:relative;min-width:34px}
+        #lgBot .dagens .dbar i{position:absolute;inset:0;right:auto;display:block;height:100%}
+        #lgBot .dagens .dv{flex:0 0 30px;text-align:right;font-size:10px;color:#bbb}
+        #lgBot .dagens .dk{flex:0 0 14px;text-align:center}
+        #lgBot .dagens .dhint{font-size:10px;color:#888;margin-top:4px}
         #lgBot .kortrad button{padding:4px 8px;background:#2a2a2a;color:#eee;border:0;cursor:pointer;font:11px 'IBM Plex Mono',monospace}
         #lgBot details{border:1px solid #333;margin:3px 0;background:#161616}
         #lgBot summary{cursor:pointer;padding:5px 6px;font-size:11px;color:#ddd;list-style:none;display:flex;justify-content:space-between;gap:6px}
@@ -249,13 +266,13 @@ function pageMain(SRC) {
           <div class="row"><button class="main" data-go="onkel">▶ SPILL</button></div>
           <div class="row"><button data-go="lav1" title="Spillets egen «Ligg lavt» 1 dag: søkelyset synker, dagen koster penger">☀ 1 DAG</button><button data-go="lav7" title="Spillets egen «Ligg lavt» 7 dager: søkelyset synker, uka koster penger">🌙 1 UKE</button></div>
           <div class="row"><button data-go="uke" title="Åpner Ukens-vinduet og trykker SPILL UKENS OSLO">📰 UKENS</button><button data-go="pump" title="Gjesten pumper STATSKASSA (Onkel-Akans kasino): 5 mill rød/sort per spinn, ubegrensede besøk via gday — stopper når turn ≥ 36 mrd eller ■ STOPP">🎰 PUMP</button></div>
-          <details class="pac"><summary>🏆 <span class="pcount">prestasjoner</span></summary><div class="plist">—</div></details>
         </div>
         <div class="pane" data-t="gjeng">
           <div class="row"><button class="main" data-go="alt">⭐ Alt</button></div>
           <div class="row"><button data-go="trib">💰 Respekt</button><button data-go="kamp">🥊 Kamp</button><button data-go="jobb">📦 Jobb</button></div>
           <div class="row"><input class="mal" placeholder="Kampmål, f.eks. gamle,stha,tveita:40" title="Bydeler i prioritert rekkefølge (gamle, stha, toyen, frogner, maj, plata, lokka, gron, tveita, grorud). «duel» = ukas duell. :40 = gå videre når vi leder med 40. Tomt = beste odds."></div>
           <div class="kortrad"><b>GJENGKORT</b><select class="kortvelg"></select><button class="kred" title="Endre kortlisten">⚙</button></div>
+          <div class="dagens" hidden></div>
           <div class="ed" hidden><textarea rows="7" placeholder="Én linje per kort: KODE navn"></textarea>
             <div class="row"><button class="save">💾 Lagre kort</button><button class="cancel">Avbryt</button></div></div>
         </div>
@@ -324,8 +341,8 @@ function pageMain(SRC) {
       });
       // kortvelger og topplister til slutt — en feil her må aldri drepe dra/minimer/hurtigtaster
       try { cardsUi() } catch (e) { log('kortvelger-feil: ' + e.message) }
+      try { dagensUi() } catch (e) { log('oversikt-feil: ' + e.message) }
       try { toppUi() } catch (e) { log('topp-feil: ' + e.message) }
-      try { prestUi() } catch (e) {}
     }
 
     const inGame = () => !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden);
@@ -657,22 +674,40 @@ function pageMain(SRC) {
       };
     }
 
-    // ---- prestasjons-sjekk: hva som mangler på det åpne spillet — boten (ach2) fikser kjeden automatisk ----
-    function prestUi() {
-      const det = q('.pac'); if (!det) return;
-      const oppdater = () => {
+    // ---- dagens gjengjobb: oversikt over alle kort — respekt/jobb-prosent med rød/oransje/grønn, kamp-merke, raden klikkes for å åpne kortet ----
+    function dagensUi() {
+      const box = q('.dagens'); if (!box) return;
+      const liveCode = () => { try { return store.get('cardCode', '') } catch (_) { return '' } };
+      const farge = (p, stale) => stale ? '#666' : p >= 100 ? '#4caf50' : p >= 45 ? '#ff9800' : '#e53935';
+      const tegn = () => {
         try {
-          if (typeof ACH === 'undefined' || typeof achStore !== 'function') { det.querySelector('.pcount').textContent = 'prestasjoner (åpne et spill)'; return }
-          const got = achStore(); const mangler = ACH.filter(a => !got[a.id]);
-          det.querySelector('.pcount').textContent = `${ACH.length - mangler.length}/${ACH.length} prestasjoner`;
-          det.dataset.n = mangler.length;
-          det.querySelector('.plist').innerHTML = mangler.length
-            ? mangler.map(a => `<div>○ ${esc((typeof tx === 'function' && tx(a.name)) || a.id)}</div>`).join('')
-            : '<div>ALLE PRESTASJONER! 🏆</div>';
+          let st = {}; try { st = JSON.parse(root.dataset.lgGjeng || '{}') } catch (_) {}
+          const L = cards(); if (!L.length) { box.hidden = true; return }
+          const rows = L.map(c => {
+            const s = st[c.c] || null;
+            const stale = !s || Date.now() - s.at > 20 * 3600e3;
+            const rp = s && s.cap ? Math.round(100 * (s.resp || 0) / s.cap) : 0;
+            const jp = s && s.jp ? Math.round(100 * (s.jt || 0) / s.jp) : 0;
+            return { c, s, stale, rp, jp };
+          });
+          const ferdige = rows.filter(r => !r.stale && r.rp >= 100 && r.jp >= 100 && (r.s.fight === 'used' || r.s.fight === 'spart')).length;
+          box.hidden = false;
+          box.innerHTML = `<div class="dhint">Dagens gjengjobb — ${ferdige}/${rows.length} ferdige${ferdige === rows.length ? ' ✅' : ''}. Rad = åpne kortet.</div>` +
+            rows.map((r, i) => {
+              const kamp = r.stale ? '–' : r.s.fight === 'used' ? '🥊' : r.s.fight === 'spart' ? '🛡' : '❌';
+              const navn = esc(r.c.n || r.c.c.slice(0, 4)) + (r.c.c === liveCode() ? ' ★' : '');
+              return `<div class="drad" data-k="${esc(r.c.c)}" title="Respekt ${r.rp}% · Jobb ${r.jp}% · Kamp ${kamp}${r.stale ? ' · GAMMEL STATUS (>20 t)' : ''}">` +
+                `<span class="dnv">${navn}</span>` +
+                `<span class="dbar"><i style="width:${Math.min(100, r.rp)}%;background:${farge(r.rp, r.stale)}"></i></span><span class="dv">${r.stale ? '–' : r.rp + '%'}</span>` +
+                `<span class="dk">${kamp}</span>` +
+                `<span class="dbar"><i style="width:${Math.min(100, r.jp)}%;background:${farge(r.jp, r.stale)}"></i></span><span class="dv">${r.stale ? '–' : r.jp + '%'}</span>` +
+                `</div>`;
+            }).join('');
+          if (!box.dataset.wired) { box.dataset.wired = '1'; box.onclick = e => { const rad = e.target.closest('.drad'); if (!rad) return; root.dataset.lggOpen = rad.dataset.k; document.dispatchEvent(new Event('lggang-open')); log('Åpner privat fane for ' + rad.dataset.k.slice(0, 4)) } }
         } catch (_) {}
       };
-      det.addEventListener('toggle', () => { if (det.open) oppdater() });
-      oppdater();
+      tegn(); setInterval(tegn, 20000);
+      document.addEventListener('lggang-cards', tegn);
     }
 
     // ---- kort-åpner: en fane åpnet som #lgauto=KODE kobler kortet og åpner spillet — men KJØRER IKKE noe ----

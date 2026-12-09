@@ -3,8 +3,9 @@
 // Usage: LG_CARD=XXXXXXXXXXXX node gang.mjs [tribute,fight,job] [chunk]
 // Each card gets its own browser profile, so several cards can run in parallel.
 import puppeteer from 'puppeteer-core';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -111,6 +112,19 @@ const gang = () => page.evaluate(async () => {
 });
 let G = await gang();
 if (!G) { say('NOT IN A GANG'); await browser.close(); process.exit(3) }
+
+// ---- status: dagens gjengjobb per kort, lest av panelet via den lille statusserveren ----
+const STATUSFIL = process.env.LG_STATUS_FILE || join(homedir(), '.local/share/lopegutten-bot/gjeng-status.json');
+let FIGHTST = 'ok'; // ok = ikke gjort, used = kamp brukt, spart = spart (leder overalt)
+const stWrite = () => {
+  try {
+    let d = {}; try { d = JSON.parse(readFileSync(STATUSFIL, 'utf8')) } catch (_) {}
+    d[CODE] = { at: Date.now(), resp: G.respToday || 0, cap: G.respCap || 3000, jt: G.job ? G.job.myToday : null, jp: G.job ? G.job.perDay : null, jd: G.job ? !!G.job.done : null, fight: FIGHTST };
+    writeFileSync(STATUSFIL, JSON.stringify(d));
+  } catch (e) { say('status-skriv feil', String(e.message || e)) }
+};
+stWrite();
+
 say('GANG', G);
 
 // ---- tribute: many small payments, last one sized to land on the cap ----
@@ -142,6 +156,7 @@ if (STEPS.has('tribute') && G.respToday < G.respCap) {
   await globalThis.closeAll();
   G = await gang();
   say('TRIBUTE DONE', { respToday: G.respToday, respCap: G.respCap, paid, payments: n });
+  stWrite();
 }
 
 // ---- daily street fight: district with the best expected control gain ----
@@ -198,7 +213,7 @@ if (STEPS.has('fight')) {
       : (want.length > 1 || (want.length && want[0] !== 'duel'))
       ? want.map(id => ({ id, r: rowOf(id) })).find(x => ok(x.r))?.r?.id
       : (wanted === 'duel' ? rowOf('duel')?.id : (pick.rows.find(ok) || {}).id);
-    if (!best) say('FIGHT SKIP', 'leder overalt med mer enn ' + margin + ' — sparer dagens kamp');
+    if (!best) { say('FIGHT SKIP', 'leder overalt med mer enn ' + margin + ' — sparer dagens kamp'); FIGHTST = 'spart' }
     else {
     say('FIGHT TARGET', best, wanted || 'auto');
     await globalThis.closeAll();
@@ -216,9 +231,11 @@ if (STEPS.has('fight')) {
       });
     }
     say('FIGHT', result || 'no result');
+    FIGHTST = 'used';
     await globalThis.closeAll();
     }
   }
+  stWrite();
 }
 
 // ---- weekly job: trade until this member's daily cap is reached ----
@@ -240,10 +257,12 @@ if (STEPS.has('job') && G.job && !G.job.done && G.job.myToday < G.job.perDay) {
   await page.evaluate(() => gFlush());
   G = await gang();
   say('JOB DONE', G.job);
+  stWrite();
 }
 
 // ---- persist: local save and cloud push ----
 await settle();
+stWrite();
 await page.evaluate(async () => { try { if (S && !S.over) saveGame(); await skyPush(S && S.imp ? 'saveI' : 'save'); await skyPush('prof') } catch (e) {} });
 say('END', await game(), G);
 await browser.close();
