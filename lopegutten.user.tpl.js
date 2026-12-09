@@ -150,7 +150,7 @@ function pageMain(SRC) {
       box = document.createElement('div');
       box.id = 'lgBot';
       box.innerHTML = `<style>
-        #lgBot{position:fixed;right:10px;bottom:10px;z-index:2147483647;width:320px;max-width:calc(100vw - 20px);background:#111;color:#e8e8e8;border:2px solid #ffe600;font:12px/1.35 'IBM Plex Mono',monospace;box-shadow:0 4px 18px #000a;touch-action:none}
+        #lgBot{position:fixed;right:10px;bottom:10px;z-index:2147483647;width:232px;max-width:calc(100vw - 20px);background:#111;color:#e8e8e8;border:2px solid #ffe600;font:11px/1.3 'IBM Plex Mono',monospace;box-shadow:0 4px 18px #000a;touch-action:none}
         #lgBot .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:#1d1d1d;cursor:move;user-select:none}
         #lgBot .hd b{flex:1;color:#ffe600}#lgBot .dot{width:8px;height:8px;border-radius:50%;background:#555}#lgBot.run .dot{background:#3f3;box-shadow:0 0 6px #3f3}
         #lgBot .mn{cursor:pointer;color:#bbb;padding:0 4px;font-weight:700}#lgBot .bd{padding:6px 8px 8px}
@@ -160,7 +160,7 @@ function pageMain(SRC) {
         #lgBot .tb.sel{color:#ffe600;border-bottom-color:#ffe600;background:#1a1a1a}
         #lgBot .st{color:#ccc;font-size:11px;margin-bottom:4px}
         #lgBot .row{display:flex;gap:6px;margin:6px 0}
-        #lgBot .row button{flex:1;font:700 12px 'IBM Plex Mono',monospace;padding:7px 4px;border:0;cursor:pointer;background:#2a2a2a;color:#eee}
+        #lgBot .row button{flex:1;font:700 11px 'IBM Plex Mono',monospace;padding:5px 3px;border:0;cursor:pointer;background:#2a2a2a;color:#eee}
         #lgBot .row button.main{background:#ffe600;color:#000}#lgBot .row button.on{outline:2px solid #3f3}
         #lgBot .stop{background:#ff4040!important;color:#000!important}#lgBot button:disabled{opacity:.35;cursor:default}
         #lgBot input,#lgBot textarea{flex:1;min-width:0;box-sizing:border-box;background:#1a1a1a;color:#eee;border:1px solid #555;padding:4px;font:11px 'IBM Plex Mono',monospace}
@@ -176,7 +176,8 @@ function pageMain(SRC) {
         <div class="st"></div>
         <div class="pane" data-t="onkel">
           <div class="row"><button class="main" data-go="onkel">▶ SPILL</button></div>
-          <div class="row"><button data-go="lavt" title="Spillets egen «Ligg lavt» i 7 dager: søkelyset synker, men uka koster penger">🌙 LAVT</button><button data-go="uke" title="Åpner Ukens-vinduet og trykker SPILL UKENS OSLO">📰 UKENS</button></div>
+          <div class="row"><button data-go="lav1" title="Spillets egen «Ligg lavt» 1 dag: søkelyset synker, dagen koster penger">☀ 1 DAG</button><button data-go="lav7" title="Spillets egen «Ligg lavt» 7 dager: søkelyset synker, uka koster penger">🌙 1 UKE</button></div>
+          <div class="row"><button data-go="uke" title="Åpner Ukens-vinduet og trykker SPILL UKENS OSLO">📰 UKENS</button><button data-go="pump" title="Gjesten pumper STATSKASSA (Onkel-Akans kasino): 5 mill rød/sort per spinn, ubegrensede besøk via gday — stopper når turn ≥ 36 mrd eller ■ STOPP">🎰 PUMP</button></div>
         </div>
         <div class="pane" data-t="gjeng">
           <div class="row"><button class="main" data-go="alt">⭐ Alt</button></div>
@@ -214,12 +215,13 @@ function pageMain(SRC) {
     const inGame = () => !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden);
     async function start(k) {
       if (mode) return log('Holder på allerede');
-      const m = (k === 'onkel' || k === 'lavt') ? 'onkel' : k === 'pump' ? k : 'gjeng';
+      const m = (k === 'onkel' || k === 'lav1' || k === 'lav7') ? 'onkel' : k === 'pump' ? k : 'gjeng';
       if (!inGame()) return log('Start eller fortsett et spill først.');
       if (m === 'gjeng' && S.wk) return log('Gjengoppgavene trenger et vanlig spill, ikke Ukens Oslo.');
       mode = m; ui.running = k; stopReq = false; draw();
       try {
-        if (k === 'lavt') await layLowWeek();
+        if (k === 'lav1') await layLowWeek(1);
+        else if (k === 'lav7') await layLowWeek(7);
         else if (k === 'uke') await uke();
         else if (k === 'pump') await pumpSkassa();
         else if (m === 'onkel') await onkel();
@@ -251,19 +253,19 @@ function pageMain(SRC) {
       }
     }
 
-    // ---- 🌙 Ligg lavt en uke: spillets egen knapp (#layLowBtn) og 7-dagersvalget ----
-    async function layLowWeek() {
+    // ---- 🌙 Ligg lavt: spillets egen knapp (#layLowBtn) med 1- eller 7-dagersvalget ----
+    async function layLowWeek(dager = 7) {
       await settle(10);
       const h0 = Math.round(S.heat || 0), d0 = S.day, m0 = S.money;
       const btn = document.querySelector('#layLowBtn');
       if (!btn || btn.disabled) return log('Ligg lavt er ikke tilgjengelig akkurat nå (er du ute og reiser?)');
       btn.click();
-      for (let k = 0; k < 20 && !document.querySelector('#slip [data-w="7"]'); k++) await sleep(250);
-      const w7 = document.querySelector('#slip [data-w="7"]');
-      if (!w7) { await closeAll(); return log('Fant ikke valget for 7 dager') }
-      if (w7.disabled) { await closeAll(); return log('Ligg lavt en uke er sperret (for lite penger til ukas utgifter?)') }
-      w7.click();
-      for (let k = 0; k < 40 && S.day < d0 + 7; k++) await sleep(250);
+      for (let k = 0; k < 20 && !document.querySelector(`#slip [data-w="${dager}"]`); k++) await sleep(250);
+      const w = document.querySelector(`#slip [data-w="${dager}"]`);
+      if (!w) { await closeAll(); return log(`Fant ikke valget for ${dager} dag${dager > 1 ? 'er' : ''}`) }
+      if (w.disabled) { await closeAll(); return log(`Ligg lavt ${dager} dag${dager > 1 ? 'er' : ''} er sperret (for lite penger til utgiftene?)`) }
+      w.click();
+      for (let k = 0; k < 40 * dager && S.day < d0 + dager; k++) await sleep(250);
       await settle(15);
       log(`Lå lavt i ${S.day - d0} dager · søkelys ${h0} → ${Math.round(S.heat || 0)} · kostet kr ${fmt(m0 - S.money)}`);
     }
