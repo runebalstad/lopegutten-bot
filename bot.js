@@ -373,10 +373,20 @@ globalThis.startFig = async (name, fig, fam = 'BAK') => {
   }, fig);
   await wait(400);
   await E(() => { const b = document.querySelector('#slip [data-a="blessing"]'); if (b && !b.disabled) b.click(); }); await wait(300);
-  await tab.fill('#dyNick', ''); await tab.type('#dyNick', name); await wait(500);
-  const pre = await E(() => document.querySelector('#slip .body').innerText.match(/GREN NR\.[^\n]*\n[^\n]*/)?.[0]);
-  await E(() => document.querySelector('#dyOk').click());
-  for (let k = 0; k < 20; k++) { await wait(1000); if (await E((name) => !!(S && S.dyn && S.dyn.nick === name && document.querySelector('#title').hidden), name)) break }
+  // Navnet kan avvises (opptatt av annen spiller / duplikat i slekta / for kort) — prøv varianter til noe slår til
+  let pre = null, dynOk = false;
+  for (let forsok = 0; forsok < 6; forsok++) {
+    const nm = forsok ? `${name}${forsok + 1}`.slice(0, 12) : name;
+    await tab.fill('#dyNick', ''); await tab.type('#dyNick', nm); await wait(400);
+    pre = await E(() => document.querySelector('#slip .body').innerText.match(/GREN NR\.[^\n]*\n[^\n]*/)?.[0]);
+    await E(() => document.querySelector('#dyOk').click());
+    for (let k = 0; k < 8; k++) { await wait(1000); if (await E(() => !!(S && S.dyn && S.dyn.nick && document.querySelector('#title').hidden))) { dynOk = true; break } }
+    if (dynOk) break;
+    const feil = await E(() => (document.querySelector('#dyMsg') || {}).textContent || '');
+    if (feil && feil.trim()) print('dyn-navn avvist («' + feil.trim().slice(0, 70) + '») — prøver «' + (forsok ? `${name}${forsok + 1}`.slice(0, 12) : name) + '»');
+    if (!(await E(() => !!document.querySelector('#dyOk')))) break; // vinduet lukket på annet vis
+  }
+  if (!dynOk) await wait(1500);
   Object.assign(STATE, { waits: 0, lastBuyVal: 0, gaveAt: -99, invDay: -99, mv: {} });
   return { pre, famSet, figSet, dyn: await E(() => S && S.dyn ? { nick: S.dyn.nick, fam: S.dyn.fam, fig: S.dyn.fig, money: Math.round(S.money) } : null) };
 };
