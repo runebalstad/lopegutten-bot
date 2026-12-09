@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.5.1
+// @version      2.5.2
 // @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS, PUMP. 🤝 Gjengkort: nedtrekksmeny med alle kortene, tributt, kamp (med EV-vakt) og gjengjobb. 🏆 Topp: Tekst-TV-listene 600/602/berømmelse/603/604. Kasse-graf, søkelys, duell-JA/NEI, hurtigtaster 1–9 og ~.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -255,8 +255,8 @@ function pageMain(SRC) {
         </div>
         <div class="pane" data-t="topp" hidden>
           <div class="listere"></div>
-          <div class="row"><input class="smakt" inputmode="numeric" placeholder="makt (fylt ut levende)"><input class="sgfd" inputmode="numeric" placeholder="gfd — tom = bare makt"><button class="ssend" style="flex:0 0 52px">▲ Send</button></div>
-          <div class="hint">Listene hentes når du folder dem ut (60 s mellomlager). Serveren godtar bare forbedringer — høyere makt, lavere gfd. gfd bindes til gid fra dette spillet (fylles ut automatisk).</div>
+          <div class="row"><input class="smakt" inputmode="numeric" placeholder="makt"><input class="sgfd" inputmode="numeric" placeholder="gfd"><button class="ssend" style="flex:0 0 52px">▲ Send</button></div>
+          <div class="hint">Listene hentes ved utklapp (60 s mellomlager). Send godtar bare forbedringer: høyere makt, lavere gfd. Verdiene fylles ut levende; gfd bindes til dette spillets gid.</div>
         </div>
         <div class="row"><button class="stop">■ STOPP</button></div>
         <div class="lg"></div>
@@ -266,8 +266,6 @@ function pageMain(SRC) {
       box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => start(b.dataset.go));
       q('.stop').onclick = () => { if (!mode) return; stopReq = true; log('stopper etter dette steget …') };
       { const f = q('.mal'); f.value = ui.fight; f.onchange = () => { ui.fight = f.value.trim(); saveUi(); log('Kampmål: ' + (ui.fight || 'beste odds')) } }
-      cardsUi();
-      toppUi();
       q('.mn').onclick = e => { e.stopPropagation(); setMin(!ui.min) };
       // dra i toppen (mus og berøring); et klikk uten bevegelse på et minimert panel åpner det
       const hd = q('.hd');
@@ -318,6 +316,9 @@ function pageMain(SRC) {
           if (b) { e.preventDefault(); b.click() }
         }
       });
+      // kortvelger og topplister til slutt — en feil her må aldri drepe dra/minimer/hurtigtaster
+      try { cardsUi() } catch (e) { log('kortvelger-feil: ' + e.message) }
+      try { toppUi() } catch (e) { log('topp-feil: ' + e.message) }
     }
 
     const inGame = () => !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden);
@@ -538,13 +539,14 @@ function pageMain(SRC) {
 
     // ---- kortvelger: gjengoppgavene for ett spillerkort i en ny privat fane ----
     const root = document.documentElement;
+    const cards = () => { try { return JSON.parse(root.dataset.lggCards || '[]') } catch (_) { return [] } }; // kortlista publisert av TM-halvdelen
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     function cardsUi() {
       const sel = q('.kortvelg'), ed = q('.ed'), ta = ed.querySelector('textarea');
       const doneToday = c => { try { const v = JSON.parse(localStorage.getItem('lgDone.' + c.c) || 'null'); return v && Date.now() - v.at < 18 * 3600e3 } catch (_) { return false } };
       const liveDone = c => c.c === store.get('cardCode', '') && typeof GJ !== 'undefined' && GJ && GJ.respToday != null && GJ.respToday >= (GJ.respCap || 0) && GJ.job && (GJ.job.done || GJ.job.myToday >= (GJ.job.need || Infinity));
       const fyll = () => { // nedtrekksmeny: ● = gjengjobben er gjort i dag
-        const L = allCards();
+        const L = cards();
         sel.innerHTML = '<option value="">' + L.length + ' kort — velg …</option>' + L.map(c => `<option value="${esc(c.c)}">${(doneToday(c) || liveDone(c)) ? '● ' : ''}${esc(c.n || c.c.slice(0, 4))} · ${esc(c.c.slice(0, 4))}</option>`).join('');
       };
       fyll();
@@ -553,7 +555,7 @@ function pageMain(SRC) {
         sel.selectedIndex = 0; root.dataset.lggOpen = code; document.dispatchEvent(new Event('lggang-open'));
         log('Åpner privat fane for ' + code.slice(0, 4));
       };
-      q('.kred').onclick = () => { ta.value = allCards().map(c => c.c + ' ' + (c.n || '')).join('\n'); ed.hidden = false };
+      q('.kred').onclick = () => { ta.value = cards().map(c => c.c + ' ' + (c.n || '')).join('\n'); ed.hidden = false };
       ed.querySelector('.cancel').onclick = () => { ed.hidden = true };
       ed.querySelector('.save').onclick = () => {
         // samme format som cards.txt: «KODE kallenavn», #-kommentarer, koder med eller uten bindestrek
