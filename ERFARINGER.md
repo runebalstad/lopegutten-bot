@@ -20,6 +20,16 @@ sky-lagrede saldo.
 * Rød/sort på roulette gir 2,7 % husfordel: hver 1 mrd omsetning gjør kassa ~27 mill
 større og koster gjesten ~27 mill i forventning.
 * Kasse må være ≥ 50 mill (nivå 5) for at kasinoet skal være «open».
+* **Søkelys (heat) — terskler verifisert i kildekoden:** måleren er grønn under 35, gul 35–69,
+  rød ≥ 70. Rykter fra 40 · telefonavlytting fra 55 (etter ny politimester) · razziaer fra 60 ·
+  over 80: 20 % sjanse for at ØKOKRIM fryser 20 % av kontantene · Haukli-støyen setter 62/96.
+  Storaksjon tar 25 % av kontantene i stedet for en bedrift eller bydel — **Sveits-kontoen er
+  trygg**, og helikopteret gir 50 % flukt men koster +2 søkelys/mnd. Morten i Vålerenga gir 15 %
+  tregere økning i sesongen. Slekt-ringer kutter −4 til −10 per samtale.
+* **Botene og søkelys:** bot.js ligger automatisk lavt ved ≥ 50 (7 dager når kassa tåler det,
+  terskel `LAYLOW_AT`) · extra.js ringer varme-slekt ved ≥ 25 · speedrun ligger aldri lavt
+  (Haukli-kjeden kutter 95 → 70 gratis i 1990) · gjengkassens **Bestikkelse 10 mill = −20 % for
+  hele gjengen i 7 dager**. Kausjonsfondet (se gjengtabellen) dekker bare **fullverdige** medlemmer.
 
 Det er et kort utenfor 
 
