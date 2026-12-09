@@ -492,6 +492,7 @@ function ktsArbeid(st) {
 async function ktsStep() {
   try {
     if (typeof ktsOn !== 'function' || typeof S === 'undefined' || !S || S.over || S.wk) return null;
+    if ((S.rankIdx | 0) < 4) return null; // K-Town-fightene krever muskler — vent til rank 4
     if (S.day >= dayOf(1999, 11, 1)) return null; // aldri K-Town nær tusenårsnatta
     const mangler = await ktsMangler();
     if (!mangler || !mangler.length) return null;
