@@ -296,6 +296,44 @@ async function spotsStep(s) {
   return 'spots ' + done.join(', ');
 }
 
+// ---- lever til gateselgerne: hold selgerne alltid fulle (de selger passivt hver måned, uten risiko) ----
+async function leverStep(s) {
+  if (ST.lastLever === s.day) return null;
+  ST.lastLever = s.day;
+  const r = await X(() => {
+    if (!S || !S.stash || !S.inv || typeof GOODS === 'undefined' || !GOODS[0] || !GOODS[0].price) return null;
+    // måneds-gjennomtrekk = Σ (selgere × bydens tak) på eide bydeler; mål = to måneder i buret
+    let cap = 0;
+    for (const D of DISTRICTS) { const d = S.dist && S.dist[D.id]; if (d) cap += (d.dealers || 0) * (D.cap || 0); }
+    const target = Math.round(cap * 2);
+    const q = g => S.stash[g.id] || 0;
+    const stashV = GOODS.reduce((t, g) => t + q(g) * g.price, 0);
+    if (!target) return { skip: 'ingen bydeler – ingenting å selge for selgerne' };
+    if (stashV >= target) return { skip: `selgerne har ${Math.round(stashV / 1e6)}M (mål ${Math.round(target / 1e6)}M) – fullt` };
+    const floor = 8e6; // behold minst dette i kofferten til handel (pengemaskinen)
+    let invV = GOODS.reduce((t, g) => t + (S.inv[g.id] || 0) * g.price, 0);
+    let need = target - stashV, moved = 0;
+    for (const g of [...GOODS].sort((a, b) => a.price - b.price)) { // billigst først – sparer handelsbufferen
+      const has = S.inv[g.id] || 0;
+      if (!has || need <= 0) continue;
+      const w = has * g.price;
+      if (invV - w < floor) continue; // varene flyttes i sin helhet: hopp over dem som bryter grensen
+      const take = Math.min(has, Math.ceil(need / g.price));
+      S.stash[g.id] = (S.stash[g.id] || 0) + take;
+      S.inv[g.id] = has - take;
+      invV -= take * g.price; need -= take * g.price; moved += take * g.price;
+    }
+    if (moved <= 0) return { skip: `leverer ikke (koffert ${Math.round(invV / 1e6)}M må bevares til handel)` };
+    try { render() } catch (_) {}
+    try { draw() } catch (_) {}
+    return { moved, target };
+  });
+  if (!r) return null;
+  if (r.skip) log('LEVER ' + r.skip);
+  else log(`LEVER levert varer for ${Math.round(r.moved / 1e6)}M til gateselgerne (mål ${Math.round(r.target / 1e6)}M i buret)`);
+  return r.moved > 0 ? `lever +${Math.round(r.moved / 1e6)}M til selgerne` : null;
+}
+
 // ---- gang to 2000 makt (10 per firepower) and all six districts (500 each), as Gudfar ----
 async function gangStep(s) {
   if (s.rank < 5 || s.day - (ST.lastGang ?? -99) < 20) return null;
@@ -529,7 +567,7 @@ globalThis.mainAction = async () => {
   const s = await X(() => S ? { day: S.day, date: dayDate(S.day).toISOString().slice(0, 10), rank: S.rankIdx, money: S.money, vif: !!(S.vif && S.vif.own), hasBet: !!(S.ulk && S.ulk.bet), imp: !!S.imp, wk: !!S.wk } : null);
   if (s && !s.wk) {
     try {
-      const r = (await weaponStep(s)) || (await distTakeStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await heliStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
+      const r = (await weaponStep(s)) || (await distTakeStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await leverStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await heliStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
       if (r) return r;
     } catch (e) { log('ERR ' + String(e).slice(0, 120)); try { await closeAll() } catch (_) {} }
   }
