@@ -425,14 +425,14 @@ async function ktsDialog(inf) {
         const q = s => document.querySelector('#slip ' + s);
         for (let k = 0; k < 5; k++) {
           [...document.querySelectorAll('#slip [data-mx]')].forEach(b => { if (!b.disabled) b.click() });
-          const b = q('#ktsBuy');
-          if (b && !b.disabled) { b.click(); return 'kjopt' }
+          const b = q('#ktsBuy') || [...document.querySelectorAll('#slip footer button.primary')].find(b => !b.disabled && b.offsetParent !== null && !/lukk/i.test(b.innerText || ''));
+          if (b && !b.disabled) { const t = (b.innerText || '').trim().slice(0, 20); b.click(); return 'kjopt:' + t }
         }
         const mxs = [...document.querySelectorAll('#slip [data-mx]')];
         const kb = q('#ktsBuy');
         return 'diag mx=' + mxs.length + ' dis=' + mxs.filter(b => b.disabled).length + ' kjop=' + (kb ? String(kb.disabled) : 'mangler') + ' · ' + ((q('.ktslist') || q('#slip') || {}).innerText || '').replace(/\s+/g, ' ').slice(0, 170);
       });
-      if (r === 'kjopt') { say('K-Town: kjøper ferilast på Havna'); return 'kts-havna-kjop' }
+      if (String(r).startsWith('kjopt')) { say('K-Town Havna-handel: ' + r); return 'kts-havna-kjop' }
       AST.ktsHavnaDag = st.day; // tomt/umulig i dag — ikke spam Havna på nytt
       say('K-Town Havna tom i dag — ' + r);
       const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-havna-tom' } // tomt for i dag — lukk
