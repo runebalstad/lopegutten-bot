@@ -422,6 +422,7 @@ async function ktsDialog(inf) {
       if (!st.st && !st.hvTon && inf.btns.some(b => /115 000|reker/.test(b.t))) { if (await ktsClick('1', 'bestikker Toller Tønnessen (Rægår)')) return 'kts-toll' }
       if (await ktsMaks('#ktsBuy')) return 'kts-havna-kjop';
       AST.ktsHavnaDag = st.day; // tomt/umulig i dag — ikke spam Havna på nytt
+      say('K-Town Havna tom i dag — knapper: ' + inf.btns.map(b => (b.t || '').replace(/\s+/g, ' ').slice(0, 18)).join(' | ').slice(0, 110));
       const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-havna-tom' } // tomt for i dag — lukk
     }
     if (t === 'Bedehusgjengen') { // Markens før Roy er slått
@@ -501,7 +502,7 @@ async function ktsStep() {
   try {
     // OBS: denne kjører i Node — S/ktsOn finnes bare på siden; bruk ktsInfo() (page-evaluate)
     const st = await ktsInfo(); if (!st || !st.on) return null; // ktsInfo returnerer null ved over/wk og når spillet ikke har Kristiansand
-    if (st.day >= 3592) return null; // aldri K-Town nær tusenårsnatta (1. nov 1999)
+    if (st.day >= 3592 && st.day <= 3660) return null; // steng kun i selve millenniumsvinduet ( figur forbi 2000 skal fortsatt kunne ta Kristiansand) (1. nov 1999)
     if (st.rank < 4) { // for lav rank: ingen K-Town — men hent figuren hjem hvis den er fast der
       if (st.here) { await X(() => { try { ktsHomeAsk() } catch (_) {} return 1 }); say('K-Town: krever rank 4 — reiser hjem'); return 'kts-hjem-lavrank' }
       return null;
@@ -522,7 +523,7 @@ async function ktsStep() {
         if (b) { const ok = await X(() => !!(S && S.fac && S.fac.lab)); if (ok) { say('K-Town: labben er kjøpt i Hovedkvarteret ✓'); await globalThis.closeAll(); return 'kts-labb' } }
         await globalThis.closeAll();
       }
-      if (ktsArbeid(st)) { await X(() => { try { ktsGo() } catch (_) {} return 1 }); return 'kts-reis' }
+      if (ktsArbeid(st) && AST.ktsReisDag !== st.day) { AST.ktsReisDag = st.day; await X(() => { try { ktsGo() } catch (_) {} return 1 }); return 'kts-reis' } // maks én søkken-reise per dag — handelen kan ellers reise hjem/tilbake i pingpong
       return null;
     }
     // i byen — åpne neste sted
@@ -562,6 +563,16 @@ globalThis.mainAction = async () => {
   }
   const s = await X(() => S ? { day: S.day, rank: S.rankIdx, money: S.money, imp: !!S.imp, wk: !!S.wk } : null);
   if (s && !s.wk) {
+    // ---- tempo-lås: aldri sprint gjennom spillet (> 25 spilledager/min stoppes med et andepause) ----
+    const na = Date.now();
+    if (AST.d0 == null || s.day < AST.d0) { AST.d0 = s.day; AST.t0 = na }
+    const tempo = (s.day - AST.d0) / Math.max(0.5, (na - AST.t0) / 60000); // dager per minutt
+    if (tempo > 25 && na - (AST.tVent || 0) > 5000) { AST.tVent = na; await globalThis.wait(3000); return 'tempo-vent' }
+    // ---- 1999-porten: ingen figur får sprinte gjennom 1999 under nattlig kjøring ----
+    if (!s.imp && s.day >= 3400 && s.day <= 3652 && !AST.y2kArm) {
+      say('HARD STOPP foran 1999 (dag ' + s.day + ') — 1999-prepp (Norges Bank m.m.) gjøres under tilsyn');
+      process.exit(9);
+    }
     globalThis.__day = s.day;
     try {
       const r = (await rnStep(s)) || (await heliEarlyStep(s)) || (await bgStep(s)) || (await ktsStep()) || (await lateStep(s));
