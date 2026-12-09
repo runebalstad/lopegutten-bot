@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.5.0
+// @version      2.5.1
 // @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS, PUMP. 🤝 Gjengkort: nedtrekksmeny med alle kortene, tributt, kamp (med EV-vakt) og gjengjobb. 🏆 Topp: Tekst-TV-listene 600/602/berømmelse/603/604. Kasse-graf, søkelys, duell-JA/NEI, hurtigtaster 1–9 og ~.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -255,7 +255,8 @@ function pageMain(SRC) {
         </div>
         <div class="pane" data-t="topp" hidden>
           <div class="listere"></div>
-          <div class="hint">Tekst-TV-listene — hentes når du folder dem ut (60 s mellomlager).</div>
+          <div class="row"><input class="smakt" inputmode="numeric" placeholder="makt (fylt ut levende)"><input class="sgfd" inputmode="numeric" placeholder="gfd — tom = bare makt"><button class="ssend" style="flex:0 0 52px">▲ Send</button></div>
+          <div class="hint">Listene hentes når du folder dem ut (60 s mellomlager). Serveren godtar bare forbedringer — høyere makt, lavere gfd. gfd bindes til gid fra dette spillet (fylles ut automatisk).</div>
         </div>
         <div class="row"><button class="stop">■ STOPP</button></div>
         <div class="lg"></div>
@@ -613,6 +614,38 @@ function pageMain(SRC) {
       }
       lBox.innerHTML = LISTER.map(l => `<details data-l="${l.id}"><summary>${esc(l.navn)}<span class="linfo"></span></summary><div class="lbody"><div class="lhead">—</div></div></details>`).join('');
       lBox.querySelectorAll('details').forEach(det => det.addEventListener('toggle', () => { if (det.open) tegnListe(LISTER.find(x => x.id === det.dataset.l), det) }));
+
+      // ---- manuell innsendelse av makt/gfd (600/602) — samme regler som spillets egen submit ----
+      const sesongSt = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1, 1, 5).getTime() }; // 1. i måneden 01:05
+      const sM = q('.smakt'), sG = q('.sgfd'), sB = q('.ssend');
+      const oppdater = () => { // forhåndsfyll med LEVENDE verdier når feltene er tomme — aldri gamle tall
+        if (typeof makt !== 'function' || typeof S === 'undefined' || !S || S.over) return;
+        if (!sM.value) sM.value = makt();
+        if (!sG.value && S.gfDay != null) sG.value = S.gfDay;
+      };
+      oppdater(); setInterval(oppdater, 3000);
+      sB.onclick = async () => {
+        const maktV = Math.floor(Number(String(sM.value).replace(/\D/g, '')) || 0);
+        const gfdInp = String(sG.value).replace(/\D/g, ''); const gfd = gfdInp ? Number(gfdInp) : null;
+        let gid = '';
+        try {
+          for (const k of ['saveI', 'save']) { const raw = typeof store !== 'undefined' && store && store.get(k); if (!raw) continue; const s = JSON.parse(raw); if (s && s.gfDay != null && s.gid) { gid = s.gid; break } }
+          if (!gid && typeof S !== 'undefined' && S && S.gid) gid = S.gid;
+        } catch (_) {}
+        if (!maktV) return log('makt mangler — skriv inn tallet først');
+        if (gfd && !gid) return log('gfd oppgitt, men fant ikke gid i lagringen — åpne spillet først');
+        if (!confirm(`Sende til topplistene?\nmakt ${maktV}${gfd ? ' · gfd ' + gfd + ' · gid ' + gid : ''}`)) return;
+        sB.disabled = true; log('sender til 600/602 …');
+        try {
+          const body = { pid: pid(), gid, name: typeof hsName === 'function' ? hsName() : '', makt: maktV, rank: 5, dist: 6, bad: 7, year: 2000, ts: Date.now(), end: 2000, god: !!(typeof S !== 'undefined' && S && S.godUsed), st: sesongSt(), days: 3652, gv: 2, key: typeof hsKey === 'function' ? hsKey() : '' };
+          if (gfd) body.gfd = gfd;
+          const r = await api('/submit.php', body);
+          if (!r.ok) return log('avvist: ' + (r.err || JSON.stringify(r)));
+          let t = 'ok — 600 oppdatert' + (r.old ? ' (MEN old:true — sesongstempel utenfor?)' : '');
+          if (r.fpos != null) t += ` · 602: pos ${r.fpos || '?'} · best nå ${r.fbest || '?'}`;
+          log(t);
+        } catch (e) { log('feil: ' + e.message) } finally { sB.disabled = false }
+      };
     }
 
     // ---- kort-åpner: en fane åpnet som #lgauto=KODE kobler kortet og åpner spillet — men KJØRER IKKE noe ----
