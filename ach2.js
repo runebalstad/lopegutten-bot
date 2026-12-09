@@ -420,9 +420,21 @@ async function ktsDialog(inf) {
     }
     if (/^Havna$/) {
       if (!st.st && !st.hvTon && inf.btns.some(b => /115 000|reker/.test(b.t))) { if (await ktsClick('1', 'bestikker Toller Tønnessen (Rægår)')) return 'kts-toll' }
-      if (await ktsMaks('#ktsBuy')) return 'kts-havna-kjop';
+      // kjøp: klikk MAKS-knappene (aktiverer KJØP via spillet sin oppdatering) og trykk KJØP — med intern retry og diagnostikk
+      const r = await X(() => {
+        const q = s => document.querySelector('#slip ' + s);
+        for (let k = 0; k < 5; k++) {
+          [...document.querySelectorAll('#slip [data-mx]')].forEach(b => { if (!b.disabled) b.click() });
+          const b = q('#ktsBuy');
+          if (b && !b.disabled) { b.click(); return 'kjopt' }
+        }
+        const mxs = [...document.querySelectorAll('#slip [data-mx]')];
+        const kb = q('#ktsBuy');
+        return 'diag mx=' + mxs.length + ' dis=' + mxs.filter(b => b.disabled).length + ' kjop=' + (kb ? String(kb.disabled) : 'mangler') + ' · ' + ((q('.ktslist') || q('#slip') || {}).innerText || '').replace(/\s+/g, ' ').slice(0, 170);
+      });
+      if (r === 'kjopt') { say('K-Town: kjøper ferilast på Havna'); return 'kts-havna-kjop' }
       AST.ktsHavnaDag = st.day; // tomt/umulig i dag — ikke spam Havna på nytt
-      say('K-Town Havna tom i dag — knapper: ' + inf.btns.map(b => (b.t || '').replace(/\s+/g, ' ').slice(0, 18)).join(' | ').slice(0, 110));
+      say('K-Town Havna tom i dag — ' + r);
       const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-havna-tom' } // tomt for i dag — lukk
     }
     if (t === 'Bedehusgjengen') { // Markens før Roy er slått
