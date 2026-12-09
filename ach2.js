@@ -400,6 +400,14 @@ async function ktsDialog(inf) {
   const t = inf.title || '';
   try {
     const st = await ktsInfo(); if (!st) return null;
+    if (inf.btns.some(b => /^Bli$/.test((b.t || '').trim())) && inf.btns.some(b => /heim|hjem|Reis/i.test(b.t || ''))) { // ktsHomeAsk: reis hjem
+      const g = inf.btns.filter(b => /heim|hjem|Reis/i.test(b.t || '') && !b.dis).slice(-1)[0];
+      if (g) { await globalThis.clickIdx(g.i); say('K-Town: reiser hjem'); return 'kts-hjem-reis' }
+    }
+    if ((st.rank | 0) < 4) { // for lav rank: aldri K-Town-arbeid — lukk modaler, ktsStep drar hjem
+      const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-lavrank-lukk' }
+      return null;
+    }
     // intro/reiser/papirer: primærknappen
     if (/Et brev|Sørlandsskrekken|^E18|Toller Tønnessen|Gulltann forlot|BEDEHUSET STENGT|Labben er flyttet|Markens gate er din|Kupp|Kanonen på Møvik/.test(t) && !/FORARBEID/.test(t)) {
       const b = inf.btns.filter(b => !b.dis).slice(-1)[0];
@@ -492,8 +500,12 @@ function ktsArbeid(st) {
 async function ktsStep() {
   try {
     if (typeof ktsOn !== 'function' || typeof S === 'undefined' || !S || S.over || S.wk) return null;
-    if ((S.rankIdx | 0) < 4) return null; // K-Town-fightene krever muskler — vent til rank 4
     if (S.day >= dayOf(1999, 11, 1)) return null; // aldri K-Town nær tusenårsnatta
+    if ((S.rankIdx | 0) < 4) { // for lav rank: ingen K-Town — men hent figuren hjem hvis den er fast der
+      const stL = await ktsInfo();
+      if (stL && stL.here) { await X(() => { try { ktsHomeAsk() } catch (_) {} return 1 }); say('K-Town: krever rank 4 — reiser hjem'); return 'kts-hjem-lavrank' }
+      return null;
+    }
     const mangler = await ktsMangler();
     if (!mangler || !mangler.length) return null;
     const st = await ktsInfo(); if (!st) return null;
