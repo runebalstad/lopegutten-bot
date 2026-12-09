@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.5.2
-// @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS, PUMP. 🤝 Gjengkort: nedtrekksmeny med alle kortene, tributt, kamp (med EV-vakt) og gjengjobb. 🏆 Topp: Tekst-TV-listene 600/602/berømmelse/603/604. Kasse-graf, søkelys, duell-JA/NEI, hurtigtaster 1–9 og ~.
+// @version      2.6.0
+// @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS, PUMP og prestasjons-sjekken (boten fikser manglende kjeder automatisk). 🤝 Gjengkort: nedtrekksmeny med alle kortene, tributt, kamp (med EV-vakt) og gjengjobb. 🏆 Topp: Tekst-TV-listene + send makt/gfd.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
 // @match        https://lopegutten.com/*
@@ -211,6 +211,11 @@ function pageMain(SRC) {
         #lgBot .du .dt{flex:1;font-size:11px}
         #lgBot .du button{padding:3px 10px;font:700 11px 'IBM Plex Mono',monospace;border:0;cursor:pointer}
         #lgBot .du .dy{background:#3f3;color:#000}#lgBot .du .dn{background:#333;color:#ccc}
+        #lgBot .pac{border:1px solid #333;margin:5px 0 0;background:#161616}
+        #lgBot .pac summary{cursor:pointer;padding:4px 6px;color:#ddd;list-style:none;font-size:11px}
+        #lgBot .pac summary::-webkit-details-marker{display:none}
+        #lgBot .pac[data-n="0"] summary{color:#3f3}
+        #lgBot .plist{max-height:150px;overflow:auto;padding:2px 6px 5px;color:#bbb;font-size:10px}
         #lgBot .kortrad{display:flex;align-items:center;gap:5px;margin:6px 0 2px}
         #lgBot .kortrad b{font-size:10px;color:#888;letter-spacing:.5px;white-space:nowrap}
         #lgBot .kortvelg{flex:1;min-width:0;background:#1a1a1a;color:#eee;border:1px solid #555;padding:4px;font:11px 'IBM Plex Mono',monospace}
@@ -244,6 +249,7 @@ function pageMain(SRC) {
           <div class="row"><button class="main" data-go="onkel">▶ SPILL</button></div>
           <div class="row"><button data-go="lav1" title="Spillets egen «Ligg lavt» 1 dag: søkelyset synker, dagen koster penger">☀ 1 DAG</button><button data-go="lav7" title="Spillets egen «Ligg lavt» 7 dager: søkelyset synker, uka koster penger">🌙 1 UKE</button></div>
           <div class="row"><button data-go="uke" title="Åpner Ukens-vinduet og trykker SPILL UKENS OSLO">📰 UKENS</button><button data-go="pump" title="Gjesten pumper STATSKASSA (Onkel-Akans kasino): 5 mill rød/sort per spinn, ubegrensede besøk via gday — stopper når turn ≥ 36 mrd eller ■ STOPP">🎰 PUMP</button></div>
+          <details class="pac"><summary>🏆 <span class="pcount">prestasjoner</span></summary><div class="plist">—</div></details>
         </div>
         <div class="pane" data-t="gjeng">
           <div class="row"><button class="main" data-go="alt">⭐ Alt</button></div>
@@ -319,6 +325,7 @@ function pageMain(SRC) {
       // kortvelger og topplister til slutt — en feil her må aldri drepe dra/minimer/hurtigtaster
       try { cardsUi() } catch (e) { log('kortvelger-feil: ' + e.message) }
       try { toppUi() } catch (e) { log('topp-feil: ' + e.message) }
+      try { prestUi() } catch (e) {}
     }
 
     const inGame = () => !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden);
@@ -648,6 +655,24 @@ function pageMain(SRC) {
           log(t);
         } catch (e) { log('feil: ' + e.message) } finally { sB.disabled = false }
       };
+    }
+
+    // ---- prestasjons-sjekk: hva som mangler på det åpne spillet — boten (ach2) fikser kjeden automatisk ----
+    function prestUi() {
+      const det = q('.pac'); if (!det) return;
+      const oppdater = () => {
+        try {
+          if (typeof ACH === 'undefined' || typeof achStore !== 'function') { det.querySelector('.pcount').textContent = 'prestasjoner (åpne et spill)'; return }
+          const got = achStore(); const mangler = ACH.filter(a => !got[a.id]);
+          det.querySelector('.pcount').textContent = `${ACH.length - mangler.length}/${ACH.length} prestasjoner`;
+          det.dataset.n = mangler.length;
+          det.querySelector('.plist').innerHTML = mangler.length
+            ? mangler.map(a => `<div>○ ${esc((typeof tx === 'function' && tx(a.name)) || a.id)}</div>`).join('')
+            : '<div>ALLE PRESTASJONER! 🏆</div>';
+        } catch (_) {}
+      };
+      det.addEventListener('toggle', () => { if (det.open) oppdater() });
+      oppdater();
     }
 
     // ---- kort-åpner: en fane åpnet som #lgauto=KODE kobler kortet og åpner spillet — men KJØRER IKKE noe ----

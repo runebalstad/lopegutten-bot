@@ -357,6 +357,176 @@ async function skDialog(inf) {
   return fight ? 'sk-fight' : 'sk-left';
 }
 
+// ---------- Kristiansand (kts_*): hele kjeden automatisk — Havna, Roy, Gulltann, M113, lab, Møvik ----------
+async function ktsInfo() { return X(() => {
+  if (typeof S === 'undefined' || !S || S.over || S.wk) return null;
+  if (typeof ktsOn !== 'function') return null; // spillet har ikke Kristiansand
+  const k = S.kts || {}, g = k.g || {}, hv = k.hv || {};
+  let summer = false; try { summer = ktsSummer() } catch (_) {}
+  const cityVal = ['kok', 'her', 'lsd', 'ecs'].reduce((a, id) => a + ((S.inv && S.inv[id]) | 0) * (typeof G !== 'undefined' && G[id] ? G[id].price : 0), 0);
+  const cityN = ['kok', 'her', 'lsd', 'ecs'].reduce((a, id) => a + ((S.inv && S.inv[id]) | 0), 0);
+  return { on: !!k.on, here: !!k.here, st: k.st | 0, hvN: hv.n | 0, hvTon: !!hv.ton, amfTot: k.amfTot | 0,
+    m113: !!S.m113, lab: !!k.lab, labOwned: !!(S.fac && S.fac.lab && !S.fac.lab.dead), kan: !!k.kan, smeig: !!k.smeig,
+    spr: (S.inv && S.inv.spr) | 0, lev: !!g.lev, levN: g.levN | 0, dag: !!g.dag, dd: g.dd | 0, bru: !!g.bru,
+    c: Object.keys(g.c || {}), cool: ((g.cool | 0) > (S.day | 0)), money: S.money | 0, summer, rank: S.rankIdx | 0,
+    cityVal, cityN, day: S.day | 0, chemist: !!S.chemist } }) }
+
+async function ktsMangler() { return X(() => { try {
+  const got = achStore();
+  return ACH.filter(a => /^kts_/.test(a.id) && !got[a.id]).map(a => a.id);
+} catch (_) { return [] } }) }
+
+// klikk i et åpent ktsslip: data-attributter, id eller tekst
+async function ktsClick(sel, desc) {
+  const ok = await X(src => { try {
+    if (src.startsWith('#') || src.startsWith('.')) { const b = document.querySelector('#slip ' + src); if (b && !b.disabled && b.offsetParent !== null) { b.click(); return true } return false }
+    const b = [...document.querySelectorAll('#slip button')].find(b => !b.disabled && b.offsetParent !== null && (b.dataset.v === src || b.dataset.c === src || b.dataset.t === src || b.dataset.m === src || b.dataset.l === src || (b.dataset.mx === src) || new RegExp(src, 'i').test(b.innerText)));
+    if (b) { b.click(); return true } return false;
+  } catch (_) { return false } }, sel);
+  if (ok && desc) say('K-Town: ' + desc);
+  return ok;
+}
+
+// MAKS på alle vare-rader + handlingsknapp (KJØP i Havna / SELG i Markens)
+async function ktsMaks(kjopSel) {
+  return X(src => { try {
+    document.querySelectorAll('#slip [data-mx]').forEach(b => { if (!b.disabled) b.click() });
+    const b = document.querySelector('#slip ' + src);
+    if (b && !b.disabled) { b.click(); return true } return false;
+  } catch (_) { return false } }, kjopSel);
+}
+
+async function ktsDialog(inf) {
+  const t = inf.title || '';
+  try {
+    const st = await ktsInfo(); if (!st) return null;
+    // intro/reiser/papirer: primærknappen
+    if (/Et brev|Sørlandsskrekken|^E18|Toller Tønnessen|Gulltann forlot|BEDEHUSET STENGT|Labben er flyttet|Markens gate er din|Kupp|Kanonen på Møvik/.test(t) && !/FORARBEID/.test(t)) {
+      const b = inf.btns.filter(b => !b.dis).slice(-1)[0];
+      if (b) { await globalThis.clickIdx(b.i); return 'kts-videre' }
+    }
+    if (/OSLO → KRISTIANSAND/.test(t)) {
+      const ok = await X(() => { const b = [...document.querySelectorAll('#slip .ktsrt')].find(x => x.dataset.v === 'fly') || document.querySelector('#slip .ktsrt'); if (b) { b.click(); return true } return false });
+      if (ok) { say('K-Town: reiser sørover'); return 'kts-reise' }
+      const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-reise-avbrutt' }
+    }
+    if (/^Havna$/) {
+      if (!st.st && !st.hvTon && inf.btns.some(b => /115 000|reker/.test(b.t))) { if (await ktsClick('1', 'bestikker Toller Tønnessen (Rægår)')) return 'kts-toll' }
+      if (await ktsMaks('#ktsBuy')) return 'kts-havna-kjop';
+      AST.ktsHavnaDag = st.day; // tomt/umulig i dag — ikke spam Havna på nytt
+      const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-havna-tom' } // tomt for i dag — lukk
+    }
+    if (t === 'Bedehusgjengen') { // Markens før Roy er slått
+      if (!AST.ktsKol && st.cityN > 0 && inf.btns.some(b => /SELG/.test(b.t))) {
+        if (await ktsMaks('#ktsSell')) { AST.ktsKol = 1; say('K-Town: selger i Markens under kollekten'); return 'kts-kollekt' }
+      }
+      if (inf.btns.some(b => !b.dis && b.t && /OPPGJ/.test(b.t)) || true) {
+        if (await ktsClick('f', null)) { say('K-Town: slåss mot Bedehusgjengen'); return 'kts-roy' }
+      }
+    }
+    if (t === 'Markens gate') { // etter Roy
+      if (st.st >= 3 && !st.kan && st.money >= 20e6 && await X(() => !!document.querySelector('#slip [data-kan]:not([disabled])'))) { await ktsClick('kan', 'åpner Møvik-planen'); return 'kts-kanon' }
+      if (st.summer && !st.smeig && st.cityVal >= 800000 && await ktsMaks('#ktsSell')) { say('K-Town: sommersalg i Markens'); return 'kts-smeig' }
+      const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-markens-ut' }
+    }
+    if (/FORARBEID/.test(t) || t === 'Dyreparken') { // Gulltann-grinden
+      if (!st.lev) {
+        if (st.spr > 0 && await ktsClick('l', 'lever sprit til Gulltann')) return 'kts-leverandor';
+        const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); say('K-Town: trenger sprit fra Havna først'); return 'kts-dyr-sprit' }
+      }
+      if (!st.dag && st.lev) { if (await ktsClick('dag', 'kjøper Dagny (300k)')) return 'kts-dagny' }
+      if (st.dag) {
+        const n = await X(() => { const bs = [...document.querySelectorAll('#slip button[data-c]')].filter(b => !b.disabled && b.dataset.c !== 'dag'); if (bs.length) { bs[0].click(); return bs[0].dataset.c } return '' });
+        if (n) { say('K-Town: kjøpte forberedelse (' + n + ')'); return 'kts-prep' }
+        if (st.bru && st.c.length >= 3 && !st.cool) {
+          const b = inf.btns.find(b => !b.dis && /OPPGJ/.test(b.t));
+          if (b) { await globalThis.clickIdx(b.i); say('K-Town: OPPGJØRET mot Gulltann!'); return 'kts-gulltann' }
+        }
+        const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-dyr-vent' } // timer ikke ferdige — Vent tar dagen via Fadi
+      }
+    }
+    if (t === 'Dyreparken er din') {
+      if (!st.lab && st.labOwned && st.money >= 1e6 && await ktsClick('m', 'flytter labben til Dyreparken')) return 'kts-labb-flytt';
+      const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-dyrmine-ut' }
+    }
+    if (t === 'Kanonen på Møvik') {
+      const amat = await X(() => { try { const got = achStore(); return !!got.kts_amat } catch (_) { return false } });
+      if (!amat) await X(() => { const b = document.querySelector('#slip [data-cw="hj"]'); if (b && !b.classList.contains('on')) { b.click(); return true } return false }); // hjerne OFF = 50 % sjansen for «Amatører altså»
+      if (await ktsClick('#ktsGoK', 'KJØR, LEIF! — kanon-kuppet')) return 'kts-kanon-go';
+      const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-kanon-vent' }
+    }
+    if (/Fadis All Star Pizza/.test(t)) { // byens hub — Vent til i morgen brygger dagene
+      const arbeid = ktsArbeid(st);
+      const trengerHjem = !arbeid && st.amfTot >= 10000 && (st.cityVal < 800000 || !st.summer || st.smeig);
+      if (arbeid === 'kan' && await ktsClick('kan', null)) return 'kts-kanon';
+      if (trengerHjem) { const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); say('K-Town: må hjem etter varer/ting — reiser'); return 'kts-fadi-hjem' } }
+      if (!arbeid) { const w = inf.btns.find(b => !b.dis && /Vent til i morgen/.test(b.t)); if (w) { await globalThis.clickIdx(w.i); return 'kts-vent' } }
+      const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-fadi-ut' }
+    }
+    // kanon-veistoppen («Kjør videre»/«Videre») og annet ukjent med stopp-knapper
+    const stopp = inf.btns.find(b => !b.dis && /^(Kjør videre|Videre|Javel)$/.test((b.t || '').trim()));
+    if (stopp) { await globalThis.clickIdx(stopp.i); return 'kts-stopp' }
+  } catch (e) { say('K-TOWN ERR ' + String(e).slice(0, 90)) }
+  return null;
+}
+
+// har byen arbeid i dag? (brukes av Fadi-Vent-loopen)
+function ktsArbeid(st) {
+  if (st.st < 1) return st.hvN < 3 ? 'havna' : '';
+  if (st.st < 2) return (!AST.ktsKol && st.cityN > 0) || !st.cool ? 'roy' : '';
+  if (st.st < 3) {
+    if (!st.lev) return st.spr > 0 ? 'dyr' : '';
+    if (!st.dag) return 'dyr';
+    if (st.c.length < 3 && st.day >= st.dd + 7) return 'dyr'; // C3 ulåst til dels
+    if (st.bru && st.c.length >= 3 && !st.cool) return 'dyr';
+    return '';
+  }
+  if (!st.lab && st.labOwned && st.money >= 1e6) return 'dyrmine';
+  if (!st.kan && st.money >= 20e6) return 'kan';
+  if (st.amfTot < 10000) return 'havna';
+  if (st.summer && !st.smeig && st.cityVal >= 800000) return 'markens';
+  return '';
+}
+
+// driveren: kjøres i mainAction når ingen dialog står åpen
+async function ktsStep() {
+  try {
+    if (typeof ktsOn !== 'function' || typeof S === 'undefined' || !S || S.over || S.wk) return null;
+    if (S.day >= dayOf(1999, 11, 1)) return null; // aldri K-Town nær tusenårsnatta
+    const mangler = await ktsMangler();
+    if (!mangler || !mangler.length) return null;
+    const st = await ktsInfo(); if (!st) return null;
+    if (!st.on) { await X(() => { try { ktsIntro() } catch (_) {} return 1 }); return 'kts-intro' }
+    if (!st.here) {
+      if (!st.m113 && st.rank >= 5 && st.money >= 30e6) {
+        await X(() => { try { heliBuy('m113buy') } catch (_) {} return 1 });
+        const has = await X(() => !!(S && S.m113));
+        if (has) { say('K-Town: M113 kjøpt — Haslemoen ✓'); return 'kts-m113' }
+      }
+      if (!st.labOwned && st.rank >= 3 && st.money >= 22e6) {
+        await X(() => { try { empireDialog('prod') } catch (_) {} return 1 }); await globalThis.wait(700);
+        const b = await X(() => { const b = document.querySelector('[data-buyfac="lab"]'); if (b && !b.disabled) { b.click(); return true } return false });
+        await globalThis.wait(500);
+        if (b) { const ok = await X(() => !!(S && S.fac && S.fac.lab)); if (ok) { say('K-Town: labben er kjøpt i Hovedkvarteret ✓'); await globalThis.closeAll(); return 'kts-labb' } }
+        await globalThis.closeAll();
+      }
+      if (ktsArbeid(st)) { await X(() => { try { ktsGo() } catch (_) {} return 1 }); return 'kts-reis' }
+      return null;
+    }
+    // i byen — åpne neste sted
+    if (st.st < 1) { if (AST.ktsHavnaDag !== st.day) { await X(() => { try { ktsHavna() } catch (_) {} return 1 }); return 'kts-havna' } }
+    else if (st.st < 2) { await X(() => { try { ktsMarkens() } catch (_) {} return 1 }); return 'kts-markens' }
+    else if (st.st < 3) { await X(() => { try { ktsDyr() } catch (_) {} return 1 }); return 'kts-dyr' }
+    else if (!st.lab && st.labOwned) { await X(() => { try { ktsDyrMine() } catch (_) {} return 1 }); return 'kts-labb-flytt' }
+    else if (!st.kan && st.money >= 20e6) { await X(() => { try { ktsMarkens() } catch (_) {} return 1 }); return 'kts-kanon' }
+    else if (st.amfTot < 10000 && AST.ktsHavnaDag !== st.day) { await X(() => { try { ktsHavna() } catch (_) {} return 1 }); return 'kts-amf' }
+    else if (st.summer && !st.smeig && st.cityVal >= 800000) { await X(() => { try { ktsMarkens() } catch (_) {} return 1 }); return 'kts-smeig' }
+    else if (mangler.some(id => id !== 'kts_kaptein' && id !== 'kts_amat')) return null; // noe som må gjøres hjemme — la handelen gå
+    else { await X(() => { try { ktsHomeAsk() } catch (_) {} return 1 }); say('K-Town: alt gjort her — drar hjem (kaptein kommer om sommeren)'); return 'kts-hjem' }
+    return null;
+  } catch (e) { say('KTS ERR ' + String(e).slice(0, 90)); return null }
+}
+
 const _h = globalThis.handle;
 globalThis.handle = async inf => {
   try {
@@ -364,6 +534,7 @@ globalThis.handle = async inf => {
     if (/legslip/.test(inf.cls)) { const r = await legacyPick(); if (r) return r }
     if (/rnslip/.test(inf.cls)) { const r = await rnDialog(inf); if (r) return r }
     if (/bg2slip/.test(inf.cls)) { const r = await bgDialog(inf); if (r) return r }
+    if (/ktsslip/.test(inf.cls)) { const r = await ktsDialog(inf); if (r) return r }
     if (/otslip/.test(inf.cls)) { const r = await otDialog(inf); if (r) return r }
     if (/bzfight|fightslip|\bsk2\b/.test(inf.cls)) { const r = await skDialog(inf); if (r) return r }
     if (/ANGRIPER/i.test(inf.title) && await X(() => S && S.day >= dayOf(1999, 6, 1))) { const b = inf.btns.find(b => /FORSVAR/i.test(b.t) && !b.dis); if (b) { await globalThis.clickIdx(b.i); say('forsvarer bydelen (1999)'); return 'turf-def' } }
@@ -381,7 +552,7 @@ globalThis.mainAction = async () => {
   if (s && !s.wk) {
     globalThis.__day = s.day;
     try {
-      const r = (await rnStep(s)) || (await heliEarlyStep(s)) || (await bgStep(s)) || (await lateStep(s));
+      const r = (await rnStep(s)) || (await heliEarlyStep(s)) || (await bgStep(s)) || (await ktsStep()) || (await lateStep(s));
       if (r) return r;
     } catch (e) { say('ERR ' + String(e).slice(0, 100)); try { await globalThis.closeAll() } catch (_) {} }
     // Nyttårsaften 1999: aldri reise (turen låste seg i Cartagena). Ligg lavt én dag i Oslo, så tusenårsnatta starter med bydelene på plass.
@@ -397,5 +568,6 @@ globalThis.mainAction = async () => {
 };
 globalThis.ach2Info = () => X(() => S ? { rn: S.rn ? { won: S.rn.won, cur: S.rn.cur ? S.rn.cur.o : null, y: S.rn.y, offer: S.rn.offer || null, hist: (S.rn.hist || []).length, fails: S.rn.fails, elig: S.rn.elig ?? null, spec: typeof rnSpecBusy === 'function' ? rnSpecBusy() : null } : null,
   bg: S.bg ? { won: S.bg.wonN | 0, d: Object.keys(S.bg.d || {}), dry: !!S.bg.dryWin } : null,
+  kts: S.kts ? { on: !!S.kts.on, here: !!S.kts.here, st: S.kts.st | 0, m113: !!S.m113, lab: !!S.kts.lab, kan: !!S.kts.kan, smeig: !!S.kts.smeig, amf: S.kts.amfTot | 0 } : null,
   nazi: { done: !!S.naziDone, win: !!S.nzWin, heli: !!S.nzHeli }, dist: Object.keys(S.dist || {}).length, heli: !!S.heli, y2kN: S.y2kN | 0 } : null);
 }
