@@ -180,7 +180,10 @@ const BG_ORDER = ['nyg', 'aas', 'fis', 'san', 'nor'];
 async function bgState() { return X(() => { if (!S || !S.bg || !S.bg.on || typeof bgHere !== 'function') return null; const b = S.bg, d = b.d || {};
   const has = k => !!(d[k] && !d[k].old);
   const rnBlock = !!(S.rn && (S.rn.cur || S.rn.offer)) || (S.day >= dayOf(1993, 12, 10) && S.day <= dayOf(1994, 3, 5)) || S.day >= dayOf(1999, 9, 1);
-  return { here: !!bgHere(), dry: typeof bgRain === 'function' ? !bgRain() : false, won: b.wonN | 0, buek: has('nyg'), sludd: has('aas'), dryWin: !!b.dryWin, heli: !!S.heli, rnBlock } }) }
+  return { here: !!bgHere(), dry: typeof bgRain === 'function' ? !bgRain() : false, won: b.wonN | 0, buek: has('nyg'), sludd: has('aas'), dryWin: !!b.dryWin, heli: !!S.heli, rnBlock,
+    // Bergen v2 (oppdatert live-spill): b.next = rolig-periode etter hver vinn, fDay = kamp brukt i dag, cool = per-bydel-cooldown
+    rolig: Math.max(0, (b.next | 0) - S.day), fIdag: b.fDay === S.day,
+    cool: Math.max(0, ...Object.values(b.cool || {}).map(v => (v | 0) - S.day)), eide: Object.keys(d).filter(k => !d[k].old) } }) }
 const bgDone = g => g && g.won >= 1 && g.buek && g.sludd && g.dryWin;
 
 async function bgDialog(inf) {
@@ -201,6 +204,12 @@ async function bgDialog(inf) {
     const def = rows.find(r => r.def);
     if (def) { await clickSel(`#slip button.bg2ta[data-f="${def.f}"]`); say('Bergen: forsvarer ' + def.f); return 'bg-def ' + def.f }
     const open = rows.map(r => r.f);
+    // Bergen v2: rolig-periode / kamp brukt i dag / kun-cooldown ⇒ ingen angrep nå. Lukk slippet og la dagene gå –
+    // «Vent»-knappen brygger IKKE dagen, så Vent-spam låser figuren fast på samme dag.
+    if (!open.length || g.rolig > 0 || g.fIdag || g.cool > 0) {
+      const c = await clickBtn(/^Lukk|^Close/);
+      if (c) { say(`Bergen: ${g.rolig > 0 ? 'rolig ' + g.rolig + ' d' : g.fIdag ? 'kamp brukt i dag' : 'cooldown ' + g.cool + ' d'} – lukker og venter`); return 'bg-rolig-close' }
+    }
     const needOnlyDry = g.won >= 1 && g.buek && g.sludd;
     let f = null;
     if (!(needOnlyDry && !g.dry)) f = (!g.buek && open.includes('nyg') && 'nyg') || (!g.sludd && open.includes('aas') && 'aas') || ((g.dry || g.won < 1) && BG_ORDER.find(x => open.includes(x))) || null;
@@ -220,11 +229,22 @@ async function bgStep(s) {
       if (await clickSel('#layLowBtn')) { await globalThis.wait(700); return 'bg-home-ask' }
       return 'bg-here-done';
     }
+    // rolig-periode/cooldown: ingen vinning mulig i dag – reis hjem og spill normalt til perioden er over
+    if (g.rolig > 0 || g.cool > 0) {
+      if (await clickSel('#bgCard')) {
+        await globalThis.wait(800);
+        const h = await clickBtn(/Reis hjem|Hjem til Oslo|Oslo/i);
+        await globalThis.wait(800);
+        if (h) { say(`Bergen: rolig ${g.rolig || g.cool} d – reiser hjem`); return 'bg-hjem' }
+      }
+      await globalThis.closeAll();
+    }
     if (await clickSel('.bgat-dist')) { await globalThis.wait(800); return 'bg-open-dist' }
     if (await clickSel('#bg2Here')) { await globalThis.wait(800); return 'bg-open-here' }
     return 'bg-here-idle';
   }
   if (bgDone(g) || g.rnBlock) return null;
+  if (g.rolig > 0 || g.cool > 0) return null; // rolig-periode: ingenting å hente i Bergen – spill i Oslo til den er over
   if (s.rank < 5 && s.day < 2000) return null; // vent til Gudfar (full styrke + helikopter)
   if (!g.heli && s.day < 2200) return null;
   if (s.money < 6e6 || AST.bgDay === s.day) return null;
