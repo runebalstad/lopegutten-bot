@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Løpegutten toppliste-styring
 // @namespace    lopegutten
-// @version      1.0
-// @description  Manuelt panel: makt/gfd til submit.php, tributt til gjengen, status på listene
+// @version      1.1
+// @description  Manuelt panel: makt/gfd/ukens til submit.php, tributt til gjengen, status på listene
 // @match        https://lopegutten.com/*
 // @grant        unsafeWindow
 // ==/UserScript==
@@ -53,6 +53,11 @@
     <button data-tr="auto">Til #1 +10&nbsp;%</button>
     <button class="go" id="lgTGo">Tributter</button>
     <div id="lgLeft" class="hint"></div>
+
+    <div style="border-top:1px dashed #3a3d55;margin:6px 0"></div>
+    <div id="lgUk">ukens: …</div>
+    <button class="go" id="lgUkGo">Send ukens-makt til 603</button>
+    <div class="hint">603 Ukens Oslo skrives fra et UKENS-spill (📰 UKENS). Serveren tar beste makt pr. uke og teller forsøk pr. gid. Berømmelse (fame) og Hall of Fame er server-beregnet og kan ikke skrives.</div>
 
     <div style="border-top:1px dashed #3a3d55;margin:6px 0"></div>
     <button id="lgStat">Vis min status</button>
@@ -174,6 +179,44 @@
     } catch (e) { msg('feil: ' + e.message, 'bad'); }
   };
 
+  // ---------- ukens oslo (603) ----------
+  const iUke = () => !!(W.S && W.S.wk && !W.S.over);
+  async function ukeMe() {
+    let d = null;
+    try { d = await fetch(W.HS_API + '/uke.php?pid=' + encodeURIComponent(W.hsPid())).then(r => r.json()) } catch (_) {}
+    const el = $('#lgUk');
+    if (iUke()) {
+      const m = W.makt ? W.makt() : (W.S.makt | 0);
+      el.innerHTML = `uke ${d && d.no || '?'} (${(d && d.wk) || W.S.wk}) · nå i spillet: makt ${kr(m)}${d && d.mypos ? ` · på 603: pos ${d.mypos} ${kr((d.mine && d.mine.makt) || 0)}` : ''}`;
+      $('#lgUkGo').disabled = false;
+    } else if (d && d.on) {
+      el.textContent = `uke ${d.no} pågår — åpne UKENS-spillet i denne fanen for å sende`;
+      $('#lgUkGo').disabled = true;
+    } else { el.textContent = 'ingen uke pågår'; $('#lgUkGo').disabled = true; }
+    return d;
+  }
+  $('#lgUkGo').onclick = async () => {
+    const S = W.S;
+    if (!iUke()) return msg('ikke i et ukens-spill — trykk 📰 UKENS og spill uka opp', 'bad');
+    const m = W.makt ? W.makt() : (S.makt | 0);
+    if (!m) return msg('makt er 0', 'bad');
+    if (!confirm(`Ukens Oslo ${S.wk}:
+makt ${m} for ${W.hsName()}?`)) return;
+    msg('sender…');
+    const body = {
+      pid: W.hsPid(), gid: S.gid, name: W.hsName(), makt: m, rank: S.rankIdx | 0,
+      dist: Object.keys(S.dist || {}).length, bad: W.gfBadges ? W.gfBadges() : 0,
+      year: W.dayDate(S.day).getFullYear(), ts: Date.now(), end: 0, god: !!S.godUsed,
+      st: S.realStart || sesongSt(), days: S.day | 0, wk: S.wk, key: W.hsKey()
+    };
+    try {
+      const r = await api('/submit.php', body);
+      if (!r.ok) return msg('avvist: ' + (r.err === 'week_over' ? 'uka er over' : (r.err || JSON.stringify(r))), 'bad');
+      msg(`ok — 603: pos ${r.wpos || '?'} · beste makt ${kr(r.wbest || m)} · forsøk ${r.tries || '?'}`, 'ok');
+      ukeMe();
+    } catch (e) { msg('feil: ' + e.message, 'bad'); }
+  };
+
   // ---------- status ----------
   $('#lgStat').onclick = async () => {
     msg('henter…');
@@ -187,6 +230,8 @@
       $('#lgGfd1').textContent = (f.rows && f.rows[0]) ? `${f.rows[0].gfd} (${f.rows[0].name})` : '?';
       out.push(`600: ${tr ? 'pos ' + t.mypos + ' makt ' + tr.makt : 'ikke på lista'} · nr.1: ${$('#lgMakt1').textContent}`);
       out.push(`602: ${fr ? 'pos ' + f.mypos + ' gfd ' + fr.gfd : 'ikke på lista'} · nr.1: ${$('#lgGfd1').textContent}`);
+      const u = await ukeMe();
+      if (u && u.on) out.push(`603: ${u.mypos ? 'pos ' + u.mypos + ' makt ' + kr((u.mine && u.mine.makt) || 0) : 'ikke med'} · uke ${u.no}${u.players ? ' · ' + u.players + ' spillere' : ''}`);
       const L = await rikListe();
       if (L && L.rich) {
         const p = L.rich.findIndex(g => g.me);
@@ -200,8 +245,8 @@
   // ---------- oppstart ----------
   const boot = () => {
     try { if (typeof W.hsPid !== 'function') return setTimeout(boot, 1000); } catch (_) { return setTimeout(boot, 1000); }
-    identitet(); gjengMe();
-    setInterval(identitet, 10000);
+    identitet(); gjengMe(); ukeMe();
+    setInterval(identitet, 10000); setInterval(() => { ukeMe() }, 60000);
   };
   boot();
 })();
