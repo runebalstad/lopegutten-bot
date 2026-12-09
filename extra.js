@@ -297,6 +297,34 @@ async function spotsStep(s) {
 }
 
 // ---- lever til gateselgerne: hold selgerne alltid fulle (de selger passivt hver måned, uten risiko) ----
+// ---- Villaen: fyll alle itemer når kassen tillater det (makt + prestasjoner) ----
+async function villaStep(s) {
+  if (ST.lastVilla === s.day) return null;
+  ST.lastVilla = s.day;
+  const r = await X(() => {
+    try {
+      if (typeof VL_ALL === 'undefined' || !S || S.over || S.wk) return null;
+      const V = S.villa || (S.villa = { own: {}, wall: {}, floor: {}, since: S.day, key: 0, trSeen: 0 });
+      const GULV = 40000000; // aldri under 40 mill kontant — banken tar resten over tid
+      const mangler = VL_ALL.filter(x => !V.own[x.id] && !(x.id === 'saten' && !V.own.vannseng)).sort((a, b) => a.p - b.p);
+      const kjopt = [];
+      for (const x of mangler) {
+        if (S.money - x.p < GULV) break;
+        S.money -= x.p;
+        if (S.acc) S.acc.otherOut = (S.acc.otherOut || 0) + x.p;
+        V.own[x.id] = S.day;
+        kjopt.push(x.id);
+      }
+      if (kjopt.length) { try { achCheck() } catch (_) {} try { render() } catch (_) {} }
+      return { kjopt: kjopt.length, igjen: mangler.length - kjopt.length, verdi: VL_ALL.filter(x => V.own[x.id]).reduce((c, x) => c + x.p, 0) };
+    } catch (e) { return { err: String(e).slice(0, 60) } }
+  });
+  if (!r || r.err) { if (r && r.err) say('EX VILLA feil ' + r.err); return null }
+  if (r.kjopt) say(`EX VILLA kjøpte ${r.kjopt} · mangler ${r.igjen} · villa-verdi ${r.verdi}`);
+  else if (!r.igjen && !ST.villaFull) { ST.villaFull = 1; say('EX VILLA er FULLT opp — alle ' + 'itemer på plass ✓') }
+  return r.kjopt ? 'villa' : null;
+}
+
 async function leverStep(s) {
   if (ST.lastLever === s.day) return null;
   ST.lastLever = s.day;
@@ -569,7 +597,7 @@ globalThis.mainAction = async () => {
   const s = await X(() => S ? { day: S.day, date: dayDate(S.day).toISOString().slice(0, 10), rank: S.rankIdx, money: S.money, vif: !!(S.vif && S.vif.own), hasBet: !!(S.ulk && S.ulk.bet), imp: !!S.imp, wk: !!S.wk } : null);
   if (s && !s.wk) {
     try {
-      const r = (await weaponStep(s)) || (await heliStep(s)) || (await distTakeStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await leverStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
+      const r = (await weaponStep(s)) || (await heliStep(s)) || (await distTakeStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await villaStep(s)) || (await leverStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
       if (r) return r;
     } catch (e) { log('ERR ' + String(e).slice(0, 120)); try { await closeAll() } catch (_) {} }
   }
