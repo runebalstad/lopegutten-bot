@@ -1,6 +1,6 @@
 # AGENTS.md – lopegutten-bot
 
-For AI-agenter som skal drifte eller endre botene. Les også [README.md](README.md) (filene og bruken) og
+For AI-agenter som skal drifte eller endre botene. Start med å lese kildekoden (chrome-devtools) Les også [README.md](README.md) (filene og bruken) og
 [ERFARINGER.md](ERFARINGER.md) (spillmekanikk og lærdommer).
 
 ## Forbud (ikke bryt disse)
