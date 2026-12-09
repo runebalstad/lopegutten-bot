@@ -182,6 +182,9 @@ seg i et falskt spillbilde så du ser plasseringen ekte.</p>
           <button id="kFraGen">↩ Fra glidene</button>
           <button id="kLagre">💾 Lagre endringer</button>
           <button id="kFil">📁 Lagre fil til lopegutten-bot</button>
+          <button id="kAapne">📂 Åpne fil fra lopegutten-bot</button>
+          <button id="kSamme">💽 Lagre til samme fil</button>
+          <button id="kSyn">✅ Sjekk syntaks</button>
           <button id="kInst">📥 Installer/oppgrader i Tampermonkey</button>
           <button id="kDrakt">🎨 Lag lgBot-drakt av designet</button>
           <span id="kodeStatus"></span>
@@ -450,16 +453,47 @@ const DICT = [
   [/\(function \(\) \{/, 'innpakning: alt inni her er privat — rotet ikke med spillets egne variabler'],
   [/e\.target/, 'det du faktisk klikket på'],
   [/const /, 'en variabel som ikke kan byttes ut senere'],
+  // generelt: ord som gjelder ALLE scripts i lopegutten-bot
+  [/gPost\(/, 'spillets gjeng-API: sender kommando til gjeng-serveren («me», «tribute» …)'],
+  [/kgPost\(/, 'spillets gjengkrig-API (kart, duel-pre, answer …)'],
+  [/kgLoad\(/, 'henter gjengkrig-kartet: bydeler, poeng, hvem som leder'],
+  [/kgFight\(/, 'starter selve gatekampen mot en bydel'],
+  [/saveGame\(/, 'lagrer spillet lokalt'],
+  [/skyPush\(|skyPull\(/, 'synkroniserer lagringen med skyen (tvers av maskiner)'],
+  [/restoreDialog\(/, 'åpner «gjenopprett kort»-vinduet med en kortkode'],
+  [/querySelector/, 'finner element på siden med en CSS-velger'],
+  [/classList\./, 'slår CSS-klasser av/på på et element'],
+  [/addEventListener\(/, 'henger en lytter på en hendelse (klikk, tast, flytting …)'],
+  [/setInterval\(/, 'gjør noe om og om igjen med fast intervall'],
+  [/setTimeout\(/, 'gjør noe etter en ventetid'],
+  [/localStorage\./, 'lagrer smådata i nettleseren (overlever oppfriskning)'],
+  [/GM_getValue|GM_setValue/, 'Tampermonkey-lagring — privat per script, deles på alle faner'],
+  [/JSON\.parse/, 'tekst → datastruktur'],
+  [/JSON\.stringify/, 'datastruktur → tekst (til lagring)'],
+  [/=>/, 'pil-funksjon: kortform for en liten funksjon'],
+  [/async /, 'asynkron funksjon — kan vente på ting som tar tid'],
+  [/await /, 'vent til denne er ferdig før neste linje'],
+  [/try \{/, 'prøv koden — feil lander i catch i stedet for å krasje alt'],
+  [/\bcatch/, 'fanger feilen fra try-blokken'],
+  [/for \(|forEach|while \(/, 'løkke: gjør det samme mange ganger'],
+  [/\bif \(/, 'valg: gjør noe bare hvis betingelsen stemmer'],
+  [/return /, 'lever resultatet tilbake til den som kalte'],
+  [/document\.createElement\(/, 'lager et nytt HTML-element i lufta (usynlig til det henges på)'],
+  [/\bclick\(/, 'trykker på elementet — som en ekte bruker'],
+  [/console\.log\(/, 'skriver til utvikler-konsollen (F12)'],
 ];
 
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 function forklar(){
   const linjer = kode.value.split('\n');
-  fork.innerHTML = linjer.map((l, i) => {
-    let forkl = '';
-    for (const [re, m] of DICT) { const t = l.match(re); if (t) { forkl = typeof m === 'function' ? m(t) : m; break } }
-    return '<span class="nr">' + String(i + 1).padStart(2, '0') + '</span> ' + esc(l) + (forkl ? '  <span class="fk">⇐ ' + esc(forkl) + '</span>' : '');
-  }).join('\n');
+  const MAKS = 1500, klippet = linjer.length > MAKS;
+  const vis = klippet ? linjer.slice(0, MAKS) : linjer;
+  fork.innerHTML = (klippet ? '<span class="fk">— viser de første ' + MAKS + ' linjene av ' + linjer.length + ' —</span>\n' : '') +
+    vis.map((l, i) => {
+      let forkl = '';
+      for (const [re, m] of DICT) { const t = l.match(re); if (t) { forkl = typeof m === 'function' ? m(t) : m; break } }
+      return '<span class="nr">' + String(i + 1).padStart(2, '0') + '</span> ' + esc(l) + (forkl ? '  <span class="fk">⇐ ' + esc(forkl) + '</span>' : '');
+    }).join('\n');
 }
 
 function provKoden(){
@@ -477,7 +511,7 @@ kode.addEventListener('input', () => { kodeDirty = true; kStat.textContent = '�
 $('kFor').onclick = () => { fork.style.display = fork.style.display === 'block' ? 'none' : 'block'; forklar() };
 $('kProv').onclick = provKoden;
 $('kFraGen').onclick = () => { kode.value = lagKode(); kodeDirty = false; kStat.textContent = '↩ ny kode fra glidene'; forklar() };
-$('kLagre').onclick = () => { localStorage.setItem('boksDesKode', kode.value); kStat.textContent = '💾 lagret i nettleseren'; };
+$('kLagre').onclick = () => { if (!/Min boks/.test(kode.value)) return kStat.textContent = 'dette er ikke boks-scriptet — bruk 💽 (samme fil) eller 📁 (ny fil)'; localStorage.setItem('boksDesKode', kode.value); kStat.textContent = '💾 lagret i nettleseren'; };
 
 // @version økes før hver lagring/installasjon — det er DETTE Tampermonkey ser for å tilby «Oppdater»
 function navnFraKode(){ return ((kode.value.match(/@name\s+(.+)/) || [])[1] || 'Min boks').trim() }
@@ -551,6 +585,15 @@ $('kDrakt').onclick = () => {
   '    #lgBot .row button.main{background:' + S.hovedf + ';color:#000;}',
   '    #lgBot .dd button{background:' + S.topp + ';color:' + S.tekstf + ';}',
   '    #lgBot .lg{color:' + S.loggf + ';border-top:1px solid ' + S.kant + '44;}',
+  '    #lgBot .kgraf{background:' + S.topp + ';border-color:' + S.kant + '55;}',
+  '    #lgBot .hm b{background:' + S.knappf + ';border-color:' + S.kant + '55;}',
+  '    #lgBot .hm span{color:' + S.loggf + ';}',
+  '    #lgBot .gl{color:' + S.tekstf + ';}',
+  '    #lgBot .du{background:' + S.topp + ';border-color:' + S.hovedf + ';color:' + S.tekstf + ';}',
+  '    #lgBot .du .dy{background:' + S.hovedf + ';color:#000;}#lgBot .du .dn{background:' + S.knappf + ';color:' + S.knappt + ';}',
+  '    #lgBot .dd{border-color:' + S.kant + '44;}',
+  '    #lgBot .dd button{background:' + S.knappf + ';color:' + S.knappt + ';}',
+  '    #lgBot .dd .ok{color:#3f3;}#lgBot .dd .no{color:#666;}',
   '  `;',
   '  document.head.appendChild(st);',
   '})();',
@@ -558,6 +601,34 @@ $('kDrakt').onclick = () => {
   kodeDirty = true; // ikke la glidene overskrive drakten
   kStat.textContent = '🎨 drakt klar — 💾/📁/📥 gjelder NÅ drakten, «↩ Fra glidene» gir boksen tilbake';
   forklar();
+};
+
+// ---- GENERELL SCRIPT-EDITOR: åpne, endre og lagre HVA SOM HELST fra lopegutten-bot ----
+let filHaandtak = null; // håndtaket fra siste «Åpne fil» — gir «💽 Lagre til samme fil»
+$('kAapne').onclick = async () => {
+  try {
+    const [fh] = await showOpenFilePicker({ types: [{ description: 'Scripts', accept: { 'text/javascript': ['.js', '.mjs', '.user.js'], 'text/plain': ['.txt', '.json', '.css', '.html', '.sh'] } }] });
+    const f = await fh.getFile();
+    kode.value = await f.text();
+    filHaandtak = fh;
+    kodeDirty = true; // ikke la glidene overskrive en fremmed fil
+    fork.style.display = 'none';
+    kStat.textContent = '📂 åpnet ' + fh.name + ' (' + (f.size / 1024).toFixed(0) + ' KB) — «💽» skriver tilbake til samme fil, «🎯» forklarer linjene';
+  } catch (e) { if (e && e.name !== 'AbortError') kStat.textContent = 'klarte ikke åpne: ' + (e && e.message || e) }
+};
+$('kSamme').onclick = async () => {
+  if (!filHaandtak) return kStat.textContent = 'åpne en fil med 📂 først — da vet lagringen hvor den skal';
+  try {
+    const w = await filHaandtak.createWritable(); await w.write(kode.value); await w.close();
+    kStat.textContent = '💽 lagret til ' + filHaandtak.name;
+  } catch (e) { kStat.textContent = 'klarte ikke lagre: ' + (e && e.message || e) }
+};
+$('kSyn').onclick = () => {
+  const navn = (filHaandtak && filHaandtak.name) || '';
+  const erJs = /\.(js|mjs|json)$/i.test(navn) || /^\s*(\/\/\s?==UserScript==|function|\(function|const |let |async )/.test(kode.value);
+  if (!erJs) return kStat.textContent = 'syntakssjekken gjelder JS/MJS/JSON — HTML/CSS/SH kan ikke sjekkes i nettleseren';
+  try { new Function(kode.value); kFeil.textContent = ''; kStat.textContent = '✅ syntaksen er gyldig' }
+  catch (e) { const m = '❌ ' + (e && e.message || e); kFeil.textContent = m; kStat.textContent = m }
 };
 
 // Oppstart: lagret kode har forrang, ellers genereres den fra glidene (og følger dem til du redigerer selv)
