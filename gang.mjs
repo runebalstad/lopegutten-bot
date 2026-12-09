@@ -146,28 +146,56 @@ if (STEPS.has('tribute') && G.respToday < G.respCap) {
 
 // ---- daily street fight: district with the best expected control gain ----
 if (STEPS.has('fight')) {
-  const pick = await page.evaluate(async () => {
-    const m = await kgLoad(true); if (!m || !m.me) return { err: 'nomap' };
-    if (!(m.left > 0)) return { err: 'used', left: m.left };
+  const pick = await page.evaluate(async cfg => {
+    let m = await kgLoad(true); if (!m || !m.me) return { err: 'nomap' };
+    const out = {};
+    // ---- duell: svar alltid JA på en innkommende hanske (utfordring om en bydel) ----
+    let D = m.gang && m.gang.duel;
+    if (D && D.st === 'p' && D.mine === 'b') {
+      const R = await kgPost('answer', { yes: 1 });
+      out.ans = { ok: !!(R && R.ok), tag: D.A && D.A.tag, d: D.name, err: R && !R.ok ? R.err : null };
+      if (out.ans.ok) { const m2 = await kgLoad(true); if (m2 && m2.me) m = m2; D = m.gang && m.gang.duel; }
+    }
+    if (!(m.left > 0)) { out.err = 'used'; out.left = m.left; return out; }
     const str = kgStr(), rows = [];
     const pre = async id => { for (let k = 0; k < 5; k++) { const P = await kgPost('pre', { d: id, str }); if (P && P.ok) return P; if (P && P.err === 'nogang') return null; await new Promise(r => setTimeout(r, 1500 * (k + 1))) } return null };
     const lead = d => { const mine = (d.pts.find(p => p.gid === m.me.gid) || {}).pts || 0; const oth = Math.max(0, ...d.pts.filter(p => p.gid !== m.me.gid).map(p => p.pts)); return mine - oth };
     for (const d of m.dists) { const P = await pre(d.id); if (P) rows.push({ id: d.id, chance: P.chance, gain: P.gain || m.win, duel: !!P.duel, arch: !!P.arch, def: P.def, left: P.left, lead: lead(d) }); await new Promise(r => setTimeout(r, 300)) }
     rows.sort((a, b) => b.chance * b.gain - a.chance * a.gain);
-    return { str, rows };
-  });
+    // ---- kast hansken (vinneren tar bydelen): bare sjef/høyre hånd (f.eks. Joker), ingen duell denne uka ----
+    if (cfg.try && (!D || !D.st) && (m.me.role === 's' || m.me.role === 'h')) {
+      const p = rows.filter(r => r.chance >= cfg.min && r.lead < 20).sort((a, b) => b.chance - a.chance)[0];
+      if (p) {
+        const d = m.dists.find(x => x.id === p.id);
+        const top = ((d && d.pts) || []).filter(x => x.gid !== m.me.gid).sort((a, b) => b.pts - a.pts)[0];
+        if (top && top.gid) {
+          const R = await kgPost('glove', { to: top.gid, d: p.id, pot: cfg.pot });
+          out.throw = { ok: !!(R && R.ok), d: p.id, pot: cfg.pot, err: R && !R.ok ? (R.err || 'feil') : null };
+        } else out.throw = { ok: false, err: 'fant ingen motstander i ' + p.id };
+      }
+    }
+    return { str, rows, ans: out.ans, throw: out.throw, err: out.err, left: out.left };
+  }, { try: process.env.LG_GLOVE !== '0', min: +(process.env.LG_GLOVE_MIN || 0.5), pot: +(process.env.LG_GLOVE_POT || 0) });
   say('FIGHT PICK', pick);
+  if (pick.ans) say('DUELL', pick.ans.ok ? `svarte JA på utfordringen fra [${pick.ans.tag}] om ${pick.ans.d || 'bydelen'}` : `kunne ikke svare: ${pick.ans.err}`);
+  if (pick.throw) say('HANSKEN', pick.throw.ok ? `kastet om ${pick.throw.d} (pott kr ${pick.throw.pot}) — vinneren tar bydelen` : `kast feilet: ${pick.throw.err}`);
   if (pick.rows && pick.rows.length) {
     const wanted = process.env.LG_FIGHT || '';
     // LG_FIGHT=duel: ta bydelen som er merket som ukas duell, ellers beste bydel.
     // LG_FIGHT=toyen,gamle[:20]: første bydel i lista der vi ikke leder med minst marginen (standard 20).
     // Leder vi mer enn marginen overalt: INGEN kamp — et tap til en sterk bydel vi allerede eier gir
     // motstanderen +6 mens seier bare gir +4 (Tveita 5/6 → 1/6, 8. des 2026). «gå videre» = spar kampen.
+    // Hansken (ukas duell, vinneren tar bydelen): innkommende utfordring besvares ALLTID med JA.
+    // Kast gjøres bare av sjef/høyre hånd (Joker) når vi ikke allerede har en duell denne uka.
+    // LG_GLOVE=0 slår av kast · LG_GLOVE_POT=pott i kr (0 = bare æren) · LG_GLOVE_MIN=minste sjanse (0.5).
     const [list, mg] = wanted.split(':'), want = list.split(',').filter(Boolean), margin = +mg || 20;
     // «duel» i lista = bydelen der gjengen er i en akseptert duell (hoppes over når det ikke er noen); en duell vinnes på antall seire, så ingen margin der
     const rowOf = id => id === 'duel' ? pick.rows.find(r => r.duel) : pick.rows.find(r => r.id === id);
     const ok = r => r && (r.duel || r.lead < margin);
-    const best = (want.length > 1 || (want.length && want[0] !== 'duel'))
+    // aktiv duell denne uka overstyrer alt: flest seire i duellbydelen vinner bydelen
+    const drow = pick.rows.find(r => r.duel);
+    const best = drow ? drow.id
+      : (want.length > 1 || (want.length && want[0] !== 'duel'))
       ? want.map(id => ({ id, r: rowOf(id) })).find(x => ok(x.r))?.r?.id
       : (wanted === 'duel' ? rowOf('duel')?.id : (pick.rows.find(ok) || {}).id);
     if (!best) say('FIGHT SKIP', 'leder overalt med mer enn ' + margin + ' — sparer dagens kamp');
