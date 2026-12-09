@@ -499,16 +499,15 @@ function ktsArbeid(st) {
 // driveren: kjøres i mainAction når ingen dialog står åpen
 async function ktsStep() {
   try {
-    if (typeof ktsOn !== 'function' || typeof S === 'undefined' || !S || S.over || S.wk) return null;
-    if (S.day >= dayOf(1999, 11, 1)) return null; // aldri K-Town nær tusenårsnatta
-    if ((S.rankIdx | 0) < 4) { // for lav rank: ingen K-Town — men hent figuren hjem hvis den er fast der
-      const stL = await ktsInfo();
-      if (stL && stL.here) { await X(() => { try { ktsHomeAsk() } catch (_) {} return 1 }); say('K-Town: krever rank 4 — reiser hjem'); return 'kts-hjem-lavrank' }
+    // OBS: denne kjører i Node — S/ktsOn finnes bare på siden; bruk ktsInfo() (page-evaluate)
+    const st = await ktsInfo(); if (!st || !st.on) return null; // ktsInfo returnerer null ved over/wk og når spillet ikke har Kristiansand
+    if (st.day >= 3592) return null; // aldri K-Town nær tusenårsnatta (1. nov 1999)
+    if (st.rank < 4) { // for lav rank: ingen K-Town — men hent figuren hjem hvis den er fast der
+      if (st.here) { await X(() => { try { ktsHomeAsk() } catch (_) {} return 1 }); say('K-Town: krever rank 4 — reiser hjem'); return 'kts-hjem-lavrank' }
       return null;
     }
     const mangler = await ktsMangler();
     if (!mangler || !mangler.length) return null;
-    const st = await ktsInfo(); if (!st) return null;
     if (!st.on) { await X(() => { try { ktsIntro() } catch (_) {} return 1 }); return 'kts-intro' }
     if (!st.here) {
       if (!st.m113 && st.rank >= 5 && st.money >= 30e6) {
