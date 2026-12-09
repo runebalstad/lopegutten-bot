@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Løpegutten toppliste-styring
 // @namespace    lopegutten
-// @version      1.2
+// @version      1.3
 // @description  Manuelt panel: makt/gfd/ukens til submit.php, tributt, og topplistene som nedtrekkslister (som Tekst-TV)
 // @match        https://lopegutten.com/*
 // @grant        unsafeWindow
@@ -80,6 +80,7 @@
     st må være inneværende sesong · gfd bindes til gid fra spillet som ga den · tributt-tak pr. medlem/dag.</div>
   </div>`;
   document.body.appendChild(el);
+  el.classList.add('hidden'); // standard: bare toppbaren vises — klikk for å folde ut
   el.querySelector('#lgToppT').onclick = () => el.classList.toggle('hidden');
 
   const $ = id => el.querySelector(id);
