@@ -48,6 +48,7 @@
 <body>
 <header>
   <button id="bMappe" class="main">📂 Velg mappe</button>
+  <button id="bEnkel">📄 Åpne fil (hvor som helst)</button>
   <span class="navn" id="stMappe">ingen mappe valgt</span>
   <button id="bHjelp">❓ Hjelp / kommandoer</button>
 </header>
@@ -267,6 +268,15 @@ function forklar(){
 }
 
 $('fFilter').oninput = list;
+// én enkelt fil utenfor prosjektet (f.eks. et nedlastet .user.js i Nedlastinger) — kan redigeres og lagres tilbake
+$('bEnkel').onclick = async () => {
+  try {
+    const [fh] = await showOpenFilePicker({ types: [{ description: 'Scripts', accept: { 'text/javascript': ['.js', '.mjs', '.user.js'], 'text/plain': ['.txt', '.json', '.css', '.html', '.sh', '.log'] } }] });
+    const f = { sti: fh.name, h: fh };
+    filer.push(f); list(); await apne(f);
+    stat.textContent = '📄 åpnet ' + fh.name + ' (utenfor prosjektet) — 💾 skriver tilbake til samme fil';
+  } catch (e) { if (e && e.name !== 'AbortError') stat.textContent = 'klarte ikke åpne: ' + (e && e.message || e) }
+};
 $('bHjelp').onclick = () => { const h = $('hjelp'); h.style.display = h.style.display === 'block' ? 'none' : 'block' };
 $('bMappe').onclick = () => velgMappe();
 // prøv forrige mappe automatisk
