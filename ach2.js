@@ -435,7 +435,9 @@ async function ktsDialog(inf) {
       if (String(r).startsWith('kjopt')) { say('K-Town Havna-handel: ' + r); return 'kts-havna-kjop' }
       AST.ktsHavnaDag = st.day; // tomt/umulig i dag — ikke spam Havna på nytt
       say('K-Town Havna tom i dag — ' + r);
-      const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-havna-tom' } // tomt for i dag — lukk
+      const c = await X(() => { const b = [...document.querySelectorAll('#slip footer button,#slip .body button')].find(b => b.offsetParent && !b.disabled && /^lukk$/i.test((b.innerText || '').trim())); if (b) { b.click(); return 1 } return 0 });
+      if (!c && inf.btns.length) { const b2 = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (b2) await globalThis.clickIdx(b2.i) }
+      return 'kts-havna-tom'
     }
     if (t === 'Bedehusgjengen') { // Markens før Roy er slått
       if (!AST.ktsKol && st.cityN > 0 && inf.btns.some(b => /SELG/.test(b.t))) {
