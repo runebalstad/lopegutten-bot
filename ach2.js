@@ -72,6 +72,13 @@ async function buyAg3() {
   const ak = await X(() => (S.weapons && S.weapons.ak) | 0);
   await globalThis.closeAll();
   if (ak >= 4) AST.rnDay = -9;
+  if (ak < 1) { // DIAG: hvorfor ble det 0 AK? dump våpenraden
+    const d = await X(() => {
+      const rows = [...document.querySelectorAll('#slip [data-wbuy]')].map(b => ({ id: b.dataset.wbuy, dis: b.disabled, tekst: (b.innerText || '').trim().slice(0, 25), kontekst: (b.closest('.wmore, .wrow, .wlist, div') || {}).className }));
+      return JSON.stringify(rows).slice(0, 400) + ' · wc=' + (typeof weaponCount === 'function' ? weaponCount() : '?') + ' ppl=' + (typeof people === 'function' ? people() : '?');
+    });
+    say('ran: AG-3-diag ' + d);
+  }
   say('ran: kjøpte AG-3 -> ' + ak);
   return 'rn-ag3:' + ak;
 }
