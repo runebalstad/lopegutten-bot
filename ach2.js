@@ -446,7 +446,7 @@ async function ktsDialog(inf) {
       if (!c && inf.btns.length) { const b2 = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (b2) await globalThis.clickIdx(b2.i) }
       return 'kts-havna-tom'
     }
-    if (t === 'Bedehusgjengen') { // Markens før Roy er slått
+    if (/bedehusgjengen/i.test(t)) { // Markens før Roy er slått
       if (inf.btns.some(b => /115 000|bestik/i.test(b.t))) { if (await ktsClick('1', 'bestikker Toller Tønnessen fra Markens')) return 'kts-toll2' }
       if (!AST.ktsKol && st.cityN > 0 && inf.btns.some(b => /SELG/.test(b.t))) {
         if (await ktsMaks('#ktsSell')) { AST.ktsKol = 1; say('K-Town: selger i Markens under kollekten'); return 'kts-kollekt' }
@@ -457,7 +457,7 @@ async function ktsDialog(inf) {
       if (inf.btns.some(b => !b.dis && /Vent til i morgen|VENT/.test(b.t))) { const v = inf.btns.filter(b => !b.dis && /Vent til i morgen|VENT/.test(b.t)).slice(-1)[0]; await globalThis.clickIdx(v.i); AST.ktsVentDag = st.day; return 'kts-vent' }
       const cm = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (cm) { await globalThis.clickIdx(cm.i); return 'kts-markens-ut0' }
     }
-    if (t === 'Markens gate') { // etter Roy
+    if (/markens/i.test(t)) { // etter Roy
       if (st.st >= 3 && !st.kan && st.money >= 20e6 && await X(() => !!document.querySelector('#slip [data-kan]:not([disabled])'))) { await ktsClick('kan', 'åpner Møvik-planen'); return 'kts-kanon' }
       if (st.summer && !st.smeig && st.cityVal >= 800000 && await ktsMaks('#ktsSell')) { say('K-Town: sommersalg i Markens'); return 'kts-smeig' }
       const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-markens-ut' }
