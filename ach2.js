@@ -437,7 +437,7 @@ async function ktsDialog(inf) {
         }
         const mxs = [...document.querySelectorAll('#slip [data-mx]')];
         const kb = q('#ktsBuy');
-        return 'diag mx=' + mxs.length + ' dis=' + mxs.filter(b => b.disabled).length + ' kjop=' + (kb ? String(kb.disabled) : 'mangler') + ' · ' + ((q('.ktslist') || q('#slip') || {}).innerText || '').replace(/\s+/g, ' ').slice(0, 170);
+        const ttl = (document.querySelector('#slip .hd, #slip h3, #slip .title') || {}).innerText || '?'; return 'diag[' + ttl.replace(/\s+/g, ' ').slice(0, 40) + '] mx=' + mxs.length + ' dis=' + mxs.filter(b => b.disabled).length + ' kjop=' + (kb ? String(kb.disabled) : 'mangler') + ' · ' + ((q('.ktslist') || q('#slip') || {}).innerText || '').replace(/\s+/g, ' ').slice(0, 150);
       });
       if (String(r).startsWith('kjopt')) { say('K-Town Havna-handel: ' + r); return 'kts-havna-kjop' }
       AST.ktsHavnaDag = st.day; // tomt/umulig i dag — ikke spam Havna på nytt
