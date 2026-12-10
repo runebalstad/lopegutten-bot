@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.8.1
+// @version      2.8.2
 // @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS og PUMP. 🤝 Gjengkort: kortmeny, tributt, kamp (EV-vakt), jobb og dagens oversikt for alle kort (rød/oransje/grønn barer, klikkbare rader). 🏆 Topp: Tekst-TV-listene + send makt/gfd.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -305,10 +305,11 @@ function pageMain(SRC) {
       const hd = q('.hd');
       hd.addEventListener('pointerdown', e => {
         if (e.target.closest('.mn')) return;
-        const r = box.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, sx = e.clientX, sy = e.clientY;
+        e.preventDefault(); // hindre tekstmarkering/lenkedrag mens boksen flyttes
+        const r = box.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, sx = e.clientX, sy = e.clientY, kode = store.get('cardCode', '') || '_';
         let moved = false; hd.setPointerCapture(e.pointerId);
-        const mv = ev => { if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) moved = true; if (!moved) return; ui.x = ev.clientX - dx; ui.y = ev.clientY - dy; place() };
-        const up = () => { hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); if (moved) { (ui.pos = ui.pos || {})[store.get('cardCode', '') || '_'] = { x: ui.x, y: ui.y }; saveUi() } else if (ui.min) setMin(false) };
+        const mv = ev => { if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) moved = true; if (!moved) return; ui.x = ev.clientX - dx; ui.y = ev.clientY - dy; (ui.pos = ui.pos || {})[kode] = { x: ui.x, y: ui.y }; place() };
+        const up = () => { hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); if (moved) saveUi(); else if (ui.min) setMin(false) };
         hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
       });
       addEventListener('resize', place);
