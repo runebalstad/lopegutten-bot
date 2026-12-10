@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.7.1
+// @version      2.8.0
 // @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS og PUMP. 🤝 Gjengkort: kortmeny, tributt, kamp (EV-vakt), jobb og dagens oversikt for alle kort (rød/oransje/grønn barer, klikkbare rader). 🏆 Topp: Tekst-TV-listene + send makt/gfd.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -275,6 +275,7 @@ function pageMain(SRC) {
           <div class="row"><button class="main" data-go="onkel">▶ SPILL</button></div>
           <div class="row"><button data-go="lav1" title="Spillets egen «Ligg lavt» 1 dag: søkelyset synker, dagen koster penger">☀ 1 DAG</button><button data-go="lav7" title="Spillets egen «Ligg lavt» 7 dager: søkelyset synker, uka koster penger">🌙 1 UKE</button></div>
           <div class="row"><button data-go="uke" title="Åpner Ukens-vinduet og trykker SPILL UKENS OSLO">📰 UKENS</button><button data-go="pump" title="Gjesten pumper STATSKASSA (Onkel-Akans kasino): 5 mill rød/sort per spinn, ubegrensede besøk via gday — stopper når turn ≥ 36 mrd eller ■ STOPP">🎰 PUMP</button></div>
+          <div class="row"><button data-go="mlode" title="MOTHERLODE: boten handler maksimalt, men alt over 100 000 kr settes i Sveits-banken — alltid 100 000 buffer i hånda til våpen/slagkraft osv.">💰 MOTHERLODE</button></div>
         </div>
         <div class="pane" data-t="gjeng">
           <div class="row"><button class="main" data-go="alt">⭐ Alt</button></div>
@@ -371,7 +372,7 @@ function pageMain(SRC) {
     const inGame = () => !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden);
     async function start(k) {
       if (mode) return log('Holder på allerede');
-      const m = (k === 'onkel' || k === 'lav1' || k === 'lav7') ? 'onkel' : k === 'pump' ? k : 'gjeng';
+      const m = (k === 'onkel' || k === 'lav1' || k === 'lav7' || k === 'mlode') ? 'onkel' : k === 'pump' ? k : 'gjeng';
       if (!inGame()) return log('Start eller fortsett et spill først.');
       if (m === 'gjeng' && S.wk) return log('Gjengoppgavene trenger et vanlig spill, ikke Ukens Oslo.');
       mode = m; ui.running = k; stopReq = false; draw();
@@ -380,6 +381,7 @@ function pageMain(SRC) {
         else if (k === 'lav7') await layLowWeek(7);
         else if (k === 'uke') await uke();
         else if (k === 'pump') await pumpSkassa();
+        else if (k === 'mlode') await mlode();
         else if (m === 'onkel') await onkel();
         else await gjeng(k);
         if (k === 'alt') { const code = store.get('cardCode', ''); if (code) { try { localStorage.setItem('lgDone.' + code, JSON.stringify({ at: Date.now() })); log('✔ gjengrunden markert ferdig for ' + code.slice(0, 4)) } catch (_) {} } }
@@ -387,6 +389,48 @@ function pageMain(SRC) {
       try { saveGame() } catch (_) {}
       if (stopReq) log('Stoppet.');
       mode = null; ui.running = null; stopReq = false; draw();
+    }
+
+    // ---- 💰 MOTHERLODE: maks inntjening — alt over 100k i Sveits-banken, 100k buffer i hånda ----
+    const ML_KEEP = 100000;
+    async function mlodeBank() {
+      const keep = ML_KEEP;
+      const openBank = async () => { await closeAll(); setTimeout(() => bankDialog(), 10); await sleep(1500) };
+      if ((S.money | 0) < keep && S.swiss) { // buffer tømt — hent fra banken
+        await openBank();
+        const o = document.querySelector('#slip [data-out="1"]');
+        if (o && !o.disabled) { o.click(); await sleep(1200); log('motherlode: hentet buffer fra banken') }
+        await closeAll(); return;
+      }
+      if ((S.money | 0) <= keep * 1.35) return;
+      if (!S.swiss) {
+        await openBank();
+        const o = document.querySelector('#bOpen');
+        if (o && !o.disabled) { o.click(); await sleep(800) } else { await closeAll(); return log('klarte ikke åpne Sveits-banken (rank?)') }
+      }
+      await openBank();
+      let klikk = 0;
+      for (; klikk < 20; klikk++) {
+        if ((S.money | 0) < keep * 2) break;
+        const f = (S.money | 0) >= keep * 4 ? '0.5' : '0.25';
+        const x = document.querySelector(`#slip [data-in="${f}"]`);
+        if (!x || x.disabled) break;
+        x.click(); await sleep(300);
+      }
+      await sleep(600); await closeAll();
+      log(`motherlode bank: hånd kr ${fmt(S.money | 0)} · bank kr ${fmt(S.swiss ? S.swiss.bal || 0 : 0)}`);
+    }
+    async function mlode() {
+      log('MOTHERLODE: maks inntjening — alt over 100 000 går i banken');
+      let stuck = 0;
+      while (!stopReq) {
+        if (!S || S.over) { await closeAll(); log('spillet er over'); break }
+        await run(40, async () => stopReq);
+        await mlodeBank();
+        if (stopReq) break;
+        try { saveGame() } catch (_) {}
+        for (const k of ['LOG', 'REP']) if (Array.isArray(BOT[k]) && BOT[k].length > 200) BOT[k].splice(0, BOT[k].length - 200);
+      }
     }
 
     // ---- 👑 Onkel: hele boten ----
