@@ -601,7 +601,7 @@ globalThis.mainAction = async () => {
     const tempo = (s.day - AST.d0) / Math.max(0.5, (na - AST.t0) / 60000); // dager per minutt
     if (tempo > 25 && na - (AST.tVent || 0) > 5000) { AST.tVent = na; await globalThis.wait(3000); return 'tempo-vent' }
     // ---- 1999-porten: ingen figur får sprinte gjennom 1999 under nattlig kjøring ----
-    if (!s.imp && s.day >= 3400 && s.day <= 3652 && !AST.y2kArm && !globalThis.LG_Y2KARM) {
+    if (!s.imp && s.day >= 3400 && s.day <= 3652 && !AST.y2kArm && !process.env.LG_Y2KARM) {
       say('HARD STOPP foran 1999 (dag ' + s.day + ') — 1999-prepp (Norges Bank m.m.) gjøres under tilsyn');
       process.exit(9);
     }
