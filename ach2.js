@@ -369,6 +369,7 @@ async function ktsInfo() { return X(() => {
     m113: !!S.m113, lab: !!k.lab, labOwned: !!(S.fac && S.fac.lab && !S.fac.lab.dead), kan: !!k.kan, smeig: !!k.smeig,
     spr: (S.inv && S.inv.spr) | 0, lev: !!g.lev, levN: g.levN | 0, dag: !!g.dag, dd: g.dd | 0, bru: !!g.bru,
     c: Object.keys(g.c || {}), cool: ((g.cool | 0) > (S.day | 0)), money: S.money | 0, summer, rank: S.rankIdx | 0,
+    royCool: !!(k.roy && (k.roy.cool | 0) > (S.day | 0)), royLost: !!k.roy && !!k.roy.lost, kvartN: hv.n | 0,
     cityVal, cityN, day: S.day | 0, chemist: !!S.chemist } }) }
 
 async function ktsMangler() { return X(() => { try {
@@ -413,6 +414,12 @@ async function ktsDialog(inf) {
       const b = inf.btns.filter(b => !b.dis).slice(-1)[0];
       if (b) { await globalThis.clickIdx(b.i); return 'kts-videre' }
     }
+    if (/Fadis All Star Pizza/i.test(t)) { // dag-avansering når ingenting er åpent denne dagen
+      const v = inf.btns.find(b => !b.dis && /Vent til i morgen/i.test(b.t || ''));
+      if (v) { await globalThis.clickIdx(v.i); AST.ktsVentDag = st.day; return 'kts-vent-dag' }
+      const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-fadi-ut' }
+      return null;
+    }
     if (/OSLO → KRISTIANSAND/.test(t)) {
       const ok = await X(() => { const b = [...document.querySelectorAll('#slip .ktsrt')].find(x => x.dataset.v === 'fly') || document.querySelector('#slip .ktsrt'); if (b) { b.click(); return true } return false });
       if (ok) { say('K-Town: reiser sørover'); return 'kts-reise' }
@@ -440,12 +447,15 @@ async function ktsDialog(inf) {
       return 'kts-havna-tom'
     }
     if (t === 'Bedehusgjengen') { // Markens før Roy er slått
+      if (inf.btns.some(b => /115 000|bestik/i.test(b.t))) { if (await ktsClick('1', 'bestikker Toller Tønnessen fra Markens')) return 'kts-toll2' }
       if (!AST.ktsKol && st.cityN > 0 && inf.btns.some(b => /SELG/.test(b.t))) {
         if (await ktsMaks('#ktsSell')) { AST.ktsKol = 1; say('K-Town: selger i Markens under kollekten'); return 'kts-kollekt' }
       }
-      if (inf.btns.some(b => !b.dis && b.t && /OPPGJ/.test(b.t)) || true) {
+      if (inf.btns.some(b => !b.dis && b.t && /OPPGJ/.test(b.t))) {
         if (await ktsClick('f', null)) { say('K-Town: slåss mot Bedehusgjengen'); return 'kts-roy' }
       }
+      if (inf.btns.some(b => !b.dis && /Vent til i morgen|VENT/.test(b.t))) { const v = inf.btns.filter(b => !b.dis && /Vent til i morgen|VENT/.test(b.t)).slice(-1)[0]; await globalThis.clickIdx(v.i); AST.ktsVentDag = st.day; return 'kts-vent' }
+      const cm = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (cm) { await globalThis.clickIdx(cm.i); return 'kts-markens-ut0' }
     }
     if (t === 'Markens gate') { // etter Roy
       if (st.st >= 3 && !st.kan && st.money >= 20e6 && await X(() => !!document.querySelector('#slip [data-kan]:not([disabled])'))) { await ktsClick('kan', 'åpner Møvik-planen'); return 'kts-kanon' }
@@ -541,7 +551,10 @@ async function ktsStep() {
       return null;
     }
     // i byen — åpne neste sted
-    if (st.st < 1) { if (AST.ktsHavnaDag !== st.day) { await X(() => { try { ktsHavna() } catch (_) {} return 1 }); return 'kts-havna' } }
+    if (st.st < 1) {
+      if (AST.ktsHavnaDag !== st.day) { await X(() => { try { ktsHavna() } catch (_) {} return 1 }); return 'kts-havna' }
+      await X(() => { try { ktsFadi() } catch (_) {} return 1 }); return 'kts-fadi-vent'; // tomt i dag — gå til Fadi og avanser dagen
+    }
     else if (st.st < 2) { await X(() => { try { ktsMarkens() } catch (_) {} return 1 }); return 'kts-markens' }
     else if (st.st < 3) { await X(() => { try { ktsDyr() } catch (_) {} return 1 }); return 'kts-dyr' }
     else if (!st.lab && st.labOwned) { await X(() => { try { ktsDyrMine() } catch (_) {} return 1 }); return 'kts-labb-flytt' }
