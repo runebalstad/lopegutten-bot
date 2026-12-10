@@ -57,7 +57,16 @@ async function buyAg3() {
       await X(id => { const ws = document.querySelector(`#slip [data-wsell="${id}"]`); if (ws && !ws.disabled) ws.click() }, w.cheap);
       await globalThis.wait(350);
     }
-    if (!(await clickSel('#slip [data-wbuy="ak"]'))) break;
+    const klikk = await clickSel('#slip [data-wbuy="ak"]');
+    if (!klikk) { // DIAG: hvorfor klikker ikke AK-kjøpet?
+      const d = await X(() => {
+        const slip = document.querySelector('#slip');
+        const btns = [...document.querySelectorAll('#slip [data-wbuy]')].map(b => (b.dataset.wbuy) + (b.disabled ? '(deaktivert)' : ''));
+        const tabs = [...document.querySelectorAll('#slip [data-tab]')].map(b => b.dataset.tab + (b.disabled ? '!' : ''));
+        return 'knapper=' + JSON.stringify(btns) + ' faner=' + JSON.stringify(tabs) + ' · ' + ((slip || {}).innerText || '').replace(/\s+/g, ' ').slice(0, 130);
+      });
+      return 'rn-ag3:diag ' + d;
+    }
     await globalThis.wait(350);
   }
   const ak = await X(() => (S.weapons && S.weapons.ak) | 0);
