@@ -398,7 +398,7 @@ async function ktsMaks(kjopSel) {
 }
 
 async function ktsDialog(inf) {
-  const t = inf.title || '';
+  const t = await X(() => { const e = document.querySelector('#slip .hd, #slip h3, #slip .title'); return ((e && e.innerText) || (inf && inf.title) || '').trim(); }); // LIVE tittel — modalen kan ha skiftet siden snapshotet
   try {
     const st = await ktsInfo(); if (!st) return null;
     if (inf.btns.some(b => /^Bli$/.test((b.t || '').trim())) && inf.btns.some(b => /heim|hjem|Reis/i.test(b.t || ''))) { // ktsHomeAsk: reis hjem
