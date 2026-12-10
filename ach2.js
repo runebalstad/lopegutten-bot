@@ -422,7 +422,12 @@ async function ktsDialog(inf) {
     }
     if (/OSLO → KRISTIANSAND/.test(t)) {
       const ok = await X(() => { const b = [...document.querySelectorAll('#slip .ktsrt')].find(x => x.dataset.v === 'fly') || document.querySelector('#slip .ktsrt'); if (b) { b.click(); return true } return false });
-      if (ok) { say('K-Town: reiser sørover'); return 'kts-reise' }
+      if (ok) { // SJEFA OVERTAR: Kristiansand tas manuelt — stopp hele kjeden her
+        try { require('fs').writeFileSync('/home/rune/.local/share/lopegutten-bot/onkel/STOP-ach', 'kts handed over at ' + new Date().toISOString()) } catch (_) {}
+        say('K-TOWN: OVERLATER KRISTIANSAND TIL SJEFA — kjeden stopper. Dag ' + (S.day | 0));
+        setTimeout(() => process.exit(7), 1200);
+        return 'kts-overlevert';
+      }
       const c = inf.btns.filter(b => !b.dis).slice(-1)[0]; if (c) { await globalThis.clickIdx(c.i); return 'kts-reise-avbrutt' }
     }
     if (/^Havna$/) {
