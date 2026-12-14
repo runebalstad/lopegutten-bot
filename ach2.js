@@ -254,6 +254,11 @@ async function bgStep(s) {
         if (h) { say(`Bergen: rolig ${g.rolig || g.cool} d – reiser hjem`); return 'bg-hjem' }
       }
       await globalThis.closeAll();
+      // 2. forsøk: klikk enhver synlig 'Reis hjem'-knapp direkte, ellers STÅ HER – aldri åpne bydeler i rolig-periode
+      const h2 = await clickBtn(/Reis hjem til Oslo|Reis hjem/i);
+      if (h2) { await globalThis.wait(800); say('Bergen: rolig – reiser hjem (fallback)'); return 'bg-hjem' }
+      say('Bergen: rolig ' + (g.rolig || g.cool) + ' d – venter i byen');
+      return 'bg-rolig-sitt';
     }
     if (await clickSel('.bgat-dist')) { await globalThis.wait(800); return 'bg-open-dist' }
     if (await clickSel('#bg2Here')) { await globalThis.wait(800); return 'bg-open-here' }
