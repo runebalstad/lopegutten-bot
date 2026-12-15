@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.9.2
+// @version      2.9.3
 // @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS og PUMP. 🤝 Gjengkort: kortmeny, tributt, kamp (EV-vakt), jobb og dagens oversikt for alle kort (rød/oransje/grønn barer, klikkbare rader). 🏆 Topp: Tekst-TV-listene + send makt/gfd.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -373,7 +373,7 @@ function pageMain(SRC) {
     const inGame = () => !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden);
     async function start(k) {
       if (mode) return log('Holder på allerede');
-      const m = (k === 'onkel' || k === 'lav1' || k === 'lav7' || k === 'mlode') ? 'onkel' : k === 'pump' ? k : 'gjeng';
+      const m = (k === 'onkel' || k === 'lav1' || k === 'lav7' || k === 'mlode' || k === 'maxearn') ? 'onkel' : k === 'pump' ? k : 'gjeng';
       if (!inGame()) return log('Start eller fortsett et spill først.');
       if (m === 'gjeng' && S.wk) return log('Gjengoppgavene trenger et vanlig spill, ikke Ukens Oslo.');
       mode = m; ui.running = k; stopReq = false; draw();
@@ -383,6 +383,7 @@ function pageMain(SRC) {
         else if (k === 'uke') await uke();
         else if (k === 'pump') await pumpSkassa();
         else if (k === 'mlode') await mlode();
+        else if (k === 'maxearn') await maxearn();
         else if (m === 'onkel') await onkel();
         else await gjeng(k);
         if (k === 'alt') { const code = store.get('cardCode', ''); if (code) { try { localStorage.setItem('lgDone.' + code, JSON.stringify({ at: Date.now() })); log('✔ gjengrunden markert ferdig for ' + code.slice(0, 4)) } catch (_) {} } }
@@ -446,6 +447,23 @@ function pageMain(SRC) {
         }
       }
       log(`MOTHERLODE ferdig: h\u00e5nd kr ${fmt(S.money | 0)} \u00b7 Sveits kr ${fmt((S.swiss && S.swiss.bal) || 0)}`);
+    }
+
+    // ---- 💵 $$$: tjenemaskin mot Gudfar-nivå 6 (Spania) — spiller kontinuerlig og banker profitten ----
+    async function maxearn() {
+      const sp = () => { try { const p = typeof gflP === 'function' && gflP(); return p ? (p.sp | 0) : 0 } catch (_) { return 0 } };
+      const krf = n => (n / 1e9).toFixed(2) + ' mrd';
+      log('$$$ Maks fortjeneste: spiller kontinuerlig, banker alt over 100 mill. — trykk STOP for å avslutte');
+      while (!stopReq) {
+        if (!S || S.over) { await closeAll(); log('spillet er over'); break }
+        await run(40, async () => stopReq);
+        await mlodeBank();
+        if (stopReq) break;
+        log(`tjent kr ${krf(sp())} · hånd kr ${fmt(S.money | 0)} · bank kr ${fmt((S.swiss && S.swiss.bal) || 0)}`);
+        try { saveGame() } catch (_) {}
+        for (const k of ['LOG', 'REP']) if (Array.isArray(BOT[k]) && BOT[k].length > 200) BOT[k].splice(0, BOT[k].length - 200);
+      }
+      log(`$$$ stoppet — tjent totalt kr ${krf(sp())}`);
     }
 
     // ---- 👑 Onkel: hele boten ----
