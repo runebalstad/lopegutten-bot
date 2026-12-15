@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.8.4
+// @version      2.9.0
 // @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS og PUMP. 🤝 Gjengkort: kortmeny, tributt, kamp (EV-vakt), jobb og dagens oversikt for alle kort (rød/oransje/grønn barer, klikkbare rader). 🏆 Topp: Tekst-TV-listene + send makt/gfd.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -275,7 +275,7 @@ function pageMain(SRC) {
           <div class="row"><button class="main" data-go="onkel">▶ SPILL</button></div>
           <div class="row"><button data-go="lav1" title="Spillets egen «Ligg lavt» 1 dag: søkelyset synker, dagen koster penger">☀ 1 DAG</button><button data-go="lav7" title="Spillets egen «Ligg lavt» 7 dager: søkelyset synker, uka koster penger">🌙 1 UKE</button></div>
           <div class="row"><button data-go="uke" title="Åpner Ukens-vinduet og trykker SPILL UKENS OSLO">📰 UKENS</button><button data-go="pump" title="Gjesten pumper STATSKASSA (Onkel-Akans kasino): 5 mill rød/sort per spinn, ubegrensede besøk via gday — stopper når turn ≥ 36 mrd eller ■ STOPP">🎰 PUMP</button></div>
-          <div class="row"><button data-go="mlode" title="MOTHERLODE: setter alt over 100 mill. i Sveits-banken \u2014 alltid minst 100 mill. i h\u00e5nda. Engangskj\u00f8r, spiller ikke videre">💰 MOTHERLODE</button></div>
+          <div class="row"><button data-go="maxearn" title="MAX FORTJEN: spiller kontinuerlig for maksimal fortjeneste (mot kr 5 mrd = Gudfar ★ 6 / Spania) og banker alt over 100 mill.">📈 MAX FORTJEN</button><button data-go="mlode" title="MOTHERLODE: setter alt over 100 mill. i Sveits-banken \u2014 alltid minst 100 mill. i h\u00e5nda. Engangskj\u00f8r, spiller ikke videre">💰 MOTHERLODE</button></div>
         </div>
         <div class="pane" data-t="gjeng">
           <div class="row"><button class="main" data-go="alt">⭐ Alt</button></div>
