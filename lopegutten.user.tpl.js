@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.8.3
+// @version      2.8.4
 // @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS og PUMP. 🤝 Gjengkort: kortmeny, tributt, kamp (EV-vakt), jobb og dagens oversikt for alle kort (rød/oransje/grønn barer, klikkbare rader). 🏆 Topp: Tekst-TV-listene + send makt/gfd.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -275,7 +275,7 @@ function pageMain(SRC) {
           <div class="row"><button class="main" data-go="onkel">▶ SPILL</button></div>
           <div class="row"><button data-go="lav1" title="Spillets egen «Ligg lavt» 1 dag: søkelyset synker, dagen koster penger">☀ 1 DAG</button><button data-go="lav7" title="Spillets egen «Ligg lavt» 7 dager: søkelyset synker, uka koster penger">🌙 1 UKE</button></div>
           <div class="row"><button data-go="uke" title="Åpner Ukens-vinduet og trykker SPILL UKENS OSLO">📰 UKENS</button><button data-go="pump" title="Gjesten pumper STATSKASSA (Onkel-Akans kasino): 5 mill rød/sort per spinn, ubegrensede besøk via gday — stopper når turn ≥ 36 mrd eller ■ STOPP">🎰 PUMP</button></div>
-          <div class="row"><button data-go="mlode" title="MOTHERLODE: boten handler maksimalt, men alt over 100 mill. settes i Sveits-banken — alltid 100 000 000 kr lommepenger i hånda">💰 MOTHERLODE</button></div>
+          <div class="row"><button data-go="mlode" title="MOTHERLODE: setter alt over 100 mill. i Sveits-banken \u2014 alltid minst 100 mill. i h\u00e5nda. Engangskj\u00f8r, spiller ikke videre">💰 MOTHERLODE</button></div>
         </div>
         <div class="pane" data-t="gjeng">
           <div class="row"><button class="main" data-go="alt">⭐ Alt</button></div>
@@ -422,16 +422,30 @@ function pageMain(SRC) {
       log(`motherlode bank: hånd kr ${fmt(S.money | 0)} · bank kr ${fmt(S.swiss ? S.swiss.bal || 0 : 0)}`);
     }
     async function mlode() {
-      log('MOTHERLODE: maks inntjening — alt over 100 mill. går i banken, 100 mill. lommepenger i hånda');
-      let stuck = 0;
-      while (!stopReq) {
-        if (!S || S.over) { await closeAll(); log('spillet er over'); break }
-        await run(40, async () => stopReq);
-        await mlodeBank();
-        if (stopReq) break;
-        try { saveGame() } catch (_) {}
-        for (const k of ['LOG', 'REP']) if (Array.isArray(BOT[k]) && BOT[k].length > 200) BOT[k].splice(0, BOT[k].length - 200);
+      log('MOTHERLODE: sveiper alt over 100 mill. i Sveits-banken (engangskj\u00f8r)');
+      await settle(10);
+      const openBank = async () => { await closeAll(); setTimeout(() => bankDialog(), 10); await sleep(1500); return !!document.querySelector('#slip [data-in]') };
+      try { saveGame() } catch (_) {}
+      let runder = 0;
+      while ((S.money | 0) >= 200000000 && runder < 10) { // i hver runde: legg inn alt, ta ut halvparten (\u2265 100 mill. i h\u00e5nda)
+        if (!await openBank()) { await closeAll(); return log('klarte ikke \u00e5pne Sveits-banken (rank?)') }
+        const inn = document.querySelector('#slip [data-in="1"]');
+        if (!inn || inn.disabled) { await closeAll(); return log('fant ikke "sett inn alt"-knappen') }
+        inn.click(); await sleep(600);
+        const bal = (S.swiss && S.swiss.bal) || 0;
+        const ut = document.querySelector('#slip [data-out="0.5"]');
+        if (ut && !ut.disabled && bal >= 200000000) { ut.click(); await sleep(600); }
+        await closeAll(); runder++;
+        log(`motherlode runde ${runder}: h\u00e5nd kr ${fmt(S.money | 0)} \u00b7 bank kr ${fmt((S.swiss && S.swiss.bal) || 0)}`);
       }
+      if ((S.money | 0) >= 135000000 && (S.money | 0) < 200000000) { // middels kasse: bank 25 %, behold 75 % (\u2265 100 mill.)
+        if (await openBank()) {
+          const inn = document.querySelector('#slip [data-in="0.25"]');
+          if (inn && !inn.disabled) { inn.click(); await sleep(600); await closeAll(); log(`motherlode: banket 25 % \u2014 h\u00e5nd kr ${fmt(S.money | 0)} \u00b7 bank kr ${fmt((S.swiss && S.swiss.bal) || 0)}`) }
+          else await closeAll();
+        }
+      }
+      log(`MOTHERLODE ferdig: h\u00e5nd kr ${fmt(S.money | 0)} \u00b7 Sveits kr ${fmt((S.swiss && S.swiss.bal) || 0)}`);
     }
 
     // ---- 👑 Onkel: hele boten ----
