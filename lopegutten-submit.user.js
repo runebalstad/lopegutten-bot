@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lopegutten Submit (skrivbare endepunkter)
 // @namespace    lgg
-// @version      1.2
+// @version      1.3
 // @description  Manuelle innsendinger til topplistene: 600 Makt, 602 Raskeste gudfar, 603 Ukens Oslo, 604 Tributt. Leseknapper for verifikasjon. Live-forslag på verdiene.
 // @match        https://lopegutten.com/*
 // @run-at       document-idle
@@ -178,7 +178,7 @@
 
   // ---------- gjenglistene (604): ØBB på måned + totalt ----------
   const ossGjeng = r => /bad\s*boys|øverlykkja/i.test(r.name || r.n || '') || String(r.tag || r.t || '').toUpperCase() === 'ØBB';
-  const gjengVerdi = r => r.kr ?? r.money ?? r.value ?? r.cash ?? r.gain ?? r.pts ?? 0;
+  const gjengVerdi = r => r.kr ?? r.money ?? r.value ?? r.v ?? r.cash ?? r.gain ?? r.pts ?? 0;
   async function hentGjeng() {
     try { if (typeof gPost === 'function') return await gPost('lists'); } catch (_) { }
     return await api('gjeng.php', { a: 'lists' });
@@ -190,7 +190,7 @@
   async function gjengInfo() {
     const L = await hentGjeng(); if (!L || typeof L !== 'object') { $('subGjengInfo').textContent = 'ØBB: fant ikke gjenglistene'; return null }
     const finn = lst => { const i = (lst || []).findIndex(ossGjeng); return i >= 0 ? `${i + 1}. plass (${kr(gjengVerdi(lst[i]))} kr)` : 'ikke på lista'; };
-    $('subGjengInfo').innerHTML = `ØBB · måned: ${esc(finn(L.month || L.richMonth))} · totalt: ${esc(finn(L.rich))}`;
+    $('subGjengInfo').innerHTML = `ØBB · rikest denne måneden: ${esc(finn(L.richMonth))} · totalt gjennom tidene: ${esc(finn(L.rich))}`;
     return L;
   }
   gjengInfo().catch(() => { });
@@ -214,7 +214,7 @@
       else if (k === 'fast') { const j = await api('fast.php?pid=' + encodeURIComponent(pid)); visListe('602 · Raskeste gudfar', j.rows || j.list, r => (r.name || '').toLowerCase() === minNavn()); }
       else if (k === 'uke') { const j = await api('uke.php?pid=' + encodeURIComponent(pid)); visListe('603 · Ukens Oslo ' + (j.wk || ''), j.rows, r => (r.name || '').toLowerCase() === minNavn()); }
       else if (k === 'mine') { const j = await api('uke.php?a=mine&pid=' + encodeURIComponent(pid)); liste.innerHTML = `<b>Mine plasseringer</b>` + ((j.weeks || []).map(w => `<div>uke ${esc(w.wk)}: pos ${esc(w.pos)}</div>`).join('') || '') + ((j.months || []).map(m => `<div>måned ${esc(m.s || m.m)}: pos ${esc(m.pos)}</div>`).join('') || '<i>ingen ennå</i>'); }
-      else if (k === 'gjeng') { const L = await hentGjeng(); liste.innerHTML = `<b>604 · Månedens gjenger</b>${gRendr(L.month || L.richMonth)}<b style="display:block;margin-top:6px">604 · Rikeste gjenger (totalt)</b>${gRendr(L.rich)}`; }
+      else if (k === 'gjeng') { const L = await hentGjeng(); liste.innerHTML = `<b>604 · Rikest denne måneden</b>${gRendr(L.richMonth)}<b style="display:block;margin-top:6px">604 · Rikeste gjenger (totalt gjennom tidene)</b>${gRendr(L.rich)}<b style="display:block;margin-top:6px">Månedens gjenger (respekt)</b>${gRendr(L.month)}`; }
     } catch (e) { vis('Lesefeil: ' + e, true); }
   };
 
