@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lopegutten Submit (skrivbare endepunkter)
 // @namespace    lgg
-// @version      1.0
+// @version      1.1
 // @description  Manuelle innsendinger til topplistene: 600 Makt, 602 Raskeste gudfar, 603 Ukens Oslo, 604 Tributt. Leseknapper for verifikasjon. Live-forslag på verdiene.
 // @match        https://lopegutten.com/*
 // @run-at       document-idle
@@ -69,8 +69,12 @@
     <div class="rad"><input id="subUke" inputmode="numeric" placeholder="ukegevinst (makt)"><button class="send" id="subUkeS">Send</button></div>
     <div class="liten">bare forbedringer · feil: week_over / slow</div>
     <h4>604 · Tributt (gjengen)</h4>
-    <div class="rad"><select id="subTribA"><option value="1">1 mrd</option><option value="10">10 mrd</option><option value="100">100 mrd</option></select><button class="send" id="subTribS">Betal</button></div>
-    <div class="liten">gjeng.php a:'tribute' · «til #1 +10 %» · krever gjeng</div>
+    <div class="rad"><input id="subTrib" inputmode="numeric" placeholder="beløp i kr (min 1000)"><button class="send" id="subTribS">Betal</button></div>
+    <div class="rad">
+      <button class="les" data-tp="10">10 %</button><button class="les" data-tp="50">50 %</button><button class="les" data-tp="100">100 %</button>
+      <span class="liten" id="subTribInfo"></span>
+    </div>
+    <div class="liten">gjeng.php a:'tribute' · fri mengde som spillets egen dialog · «til #1 +10 %»</div>
     <h4>Les (verifikasjon)</h4>
     <div class="rad"><button class="les" data-les="top">600</button><button class="les" data-les="fast">602</button><button class="les" data-les="uke">603</button><button class="les" data-les="mine">mine pos</button><button class="les" data-les="gjeng">604</button></div>
     <div class="liste" id="subListe"></div>
@@ -101,12 +105,13 @@
     oppdaterStatus();
   }, 3000);
 
+  let ukeLukketMelding = '';
   async function ukeInfo() {
     const { pid } = lagre(); if (!pid) return null;
     const u = await api('uke.php?pid=' + encodeURIComponent(pid));
-    const rad = (u.rows || []).find(r => r.pid === pid || r.name === (lagre().navn || ''));
-    $('subUkeInfo').textContent = `uke ${u.wk || '?'} · leder ${kr((u.rows || [])[0]?.gain || 0)}${rad ? ` · min ${kr(rad.gain)} (pos ${(u.rows || []).indexOf(rad) + 1})` : ' · ikke på lista'}`;
-    if (!rørt.has('subUke') && !$('subUke').value && rad) $('subUke').value = rad.gain;
+    const minPos = (u.mypos | 0) || null, minGain = (u.mine | 0) || 0;
+    $('subUkeInfo').innerHTML = `uke ${esc(u.wk || '?')} · leder ${kr((u.rows || [])[0]?.gain || 0)}${minPos ? ` · min pos ${minPos} (${kr(minGain)})` : ' · ikke på lista'}${ukeLukketMelding ? ` · <span class="advarsel">${esc(ukeLukketMelding)}</span>` : ''}`;
+    if (!rørt.has('subUke') && !$('subUke').value && minGain) $('subUke').value = minGain;
     return u;
   }
   ukeInfo().catch(() => { });
@@ -145,16 +150,30 @@
     const verdi = Math.round(+$('subUke').value || 0); if (!verdi) { vis('Skriv en ukegevinst.', true); return }
     if (!confirm(`603 Ukens Oslo: send ${kr(verdi)} for ${u.wk}?`)) return;
     const r = await api('submit.php', { pid: g.pid, gid: g.gid, name: g.navn, makt: verdi, rank: g.S.rankIdx | 0, dist: Object.keys(g.S.dist || {}).length, bad: 7, year: år(g.S.day), ts: Date.now(), end: år(g.S.day), god: !!g.S.godUsed, st: månedSt(), days: g.S.day | 0, wk: u.wk, gv: 2, key: g.key });
-    vis(r); ukeInfo().catch(() => { });
+    if (r && r.ok) { ukeLukketMelding = ''; vis(r); }
+    else if (r && /week_over/i.test(JSON.stringify(r))) { ukeLukketMelding = 'uken tar ikke imot'; vis('Uken er LUKKET for innsending (serveren: week_over). Ukens Oslo åpner når neste uke starter — fylles automatisk av uke-vakten. Lese-knappen «603» viser lista.', true); }
+    else if (r && /slow/i.test(JSON.stringify(r))) vis('Avslått: for liten forbedring (serveren krever en viss margin oppover).', true);
+    else vis('Avslått: ' + feilTekst(r), true);
+    ukeInfo().catch(() => { });
   };
+
+  const feilTekst = r => { try { if (typeof gErr === 'function') return gErr(r); } catch (_) { } return (r && (r.err || r.error)) || 'ukjent feil'; };
 
   $('subTribS').onclick = async () => {
     tomSvar(); const S = S_nå();
     if (typeof gPost !== 'function') { vis('gPost finnes ikke i denne konteksten.', true); return }
-    const a = +$('subTribA').value;
-    if (!confirm(`604 Tributt: betal ${a} mrd til #1 (+10 % respekt)?`)) return;
-    try { const r = await gPost('tribute', { amount: a }); vis(r); } catch (e) { vis('Tributt-feil: ' + e, true); }
+    let a = Math.floor(+$('subTrib').value || 0);
+    if (S) a = Math.min(a, Math.floor(S.money));
+    if (a < 1000) { vis('Minst 1000 kr (og du må ha pengene).', true); return }
+    if (!confirm(`604 Tributt: betal ${kr(a)} til #1 (+10 % respekt)?`)) return;
+    try {
+      const r = await gPost('tribute', { amount: a });
+      if (r && r.ok) { vis(`Betalt: serveren trakk ${kr(r.amount)} kr. Svar: ` + JSON.stringify(r).slice(0, 200)); if (S) { S.money -= r.amount; try { render() } catch (_) { } } }
+      else vis('Avslått: ' + feilTekst(r), true);
+    } catch (e) { vis('Tributt-feil: ' + e, true); }
   };
+  for (const tp of rot.querySelectorAll('[data-tp]')) tp.onclick = () => { const S = S_nå(); if (!S) { vis('Ikke i live spill — ingen kasse å ta prosent av.', true); return } $('subTrib').value = Math.floor(S.money * (+tp.dataset.tp) / 100); };
+  setInterval(() => { const S = S_nå(); $('subTribInfo').textContent = S ? `kasse: ${kr(S.money)} kr` : ''; }, 3000);
 
   // ---------- les-lister ----------
   const visListe = (tittel, rader, egenTest) => {
