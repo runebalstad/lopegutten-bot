@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lopegutten Submit (skrivbare endepunkter)
 // @namespace    lgg
-// @version      1.1
+// @version      1.2
 // @description  Manuelle innsendinger til topplistene: 600 Makt, 602 Raskeste gudfar, 603 Ukens Oslo, 604 Tributt. Leseknapper for verifikasjon. Live-forslag på verdiene.
 // @match        https://lopegutten.com/*
 // @run-at       document-idle
@@ -75,6 +75,7 @@
       <span class="liten" id="subTribInfo"></span>
     </div>
     <div class="liten">gjeng.php a:'tribute' · fri mengde som spillets egen dialog · «til #1 +10 %»</div>
+    <div class="liste" id="subGjengInfo">ØBB: …</div>
     <h4>Les (verifikasjon)</h4>
     <div class="rad"><button class="les" data-les="top">600</button><button class="les" data-les="fast">602</button><button class="les" data-les="uke">603</button><button class="les" data-les="mine">mine pos</button><button class="les" data-les="gjeng">604</button></div>
     <div class="liste" id="subListe"></div>
@@ -175,6 +176,26 @@
   for (const tp of rot.querySelectorAll('[data-tp]')) tp.onclick = () => { const S = S_nå(); if (!S) { vis('Ikke i live spill — ingen kasse å ta prosent av.', true); return } $('subTrib').value = Math.floor(S.money * (+tp.dataset.tp) / 100); };
   setInterval(() => { const S = S_nå(); $('subTribInfo').textContent = S ? `kasse: ${kr(S.money)} kr` : ''; }, 3000);
 
+  // ---------- gjenglistene (604): ØBB på måned + totalt ----------
+  const ossGjeng = r => /bad\s*boys|øverlykkja/i.test(r.name || r.n || '') || String(r.tag || r.t || '').toUpperCase() === 'ØBB';
+  const gjengVerdi = r => r.kr ?? r.money ?? r.value ?? r.cash ?? r.gain ?? r.pts ?? 0;
+  async function hentGjeng() {
+    try { if (typeof gPost === 'function') return await gPost('lists'); } catch (_) { }
+    return await api('gjeng.php', { a: 'lists' });
+  }
+  const gRendr = lst => (lst || []).slice(0, 20).map((r, i) => {
+    const nm = r.name || r.n || '?'; const j = ossGjeng(r) ? ' class="meg"' : '';
+    return `<div${j}>${i === 0 ? '♛ ' : ''}${i + 1}. ${esc(nm)} — ${kr(gjengVerdi(r))}</div>`;
+  }).join('') || '<i>tom</i>';
+  async function gjengInfo() {
+    const L = await hentGjeng(); if (!L || typeof L !== 'object') { $('subGjengInfo').textContent = 'ØBB: fant ikke gjenglistene'; return null }
+    const finn = lst => { const i = (lst || []).findIndex(ossGjeng); return i >= 0 ? `${i + 1}. plass (${kr(gjengVerdi(lst[i]))} kr)` : 'ikke på lista'; };
+    $('subGjengInfo').innerHTML = `ØBB · måned: ${esc(finn(L.month || L.richMonth))} · totalt: ${esc(finn(L.rich))}`;
+    return L;
+  }
+  gjengInfo().catch(() => { });
+  setInterval(() => { if (boks.classList.contains('åpen')) gjengInfo().catch(() => { }); }, 60000);
+
   // ---------- les-lister ----------
   const visListe = (tittel, rader, egenTest) => {
     const meg = egenTest || (() => false);
@@ -193,7 +214,7 @@
       else if (k === 'fast') { const j = await api('fast.php?pid=' + encodeURIComponent(pid)); visListe('602 · Raskeste gudfar', j.rows || j.list, r => (r.name || '').toLowerCase() === minNavn()); }
       else if (k === 'uke') { const j = await api('uke.php?pid=' + encodeURIComponent(pid)); visListe('603 · Ukens Oslo ' + (j.wk || ''), j.rows, r => (r.name || '').toLowerCase() === minNavn()); }
       else if (k === 'mine') { const j = await api('uke.php?a=mine&pid=' + encodeURIComponent(pid)); liste.innerHTML = `<b>Mine plasseringer</b>` + ((j.weeks || []).map(w => `<div>uke ${esc(w.wk)}: pos ${esc(w.pos)}</div>`).join('') || '') + ((j.months || []).map(m => `<div>måned ${esc(m.s || m.m)}: pos ${esc(m.pos)}</div>`).join('') || '<i>ingen ennå</i>'); }
-      else if (k === 'gjeng') { const j = await api('gjeng.php', { a: 'lists' }); const L = j || {}; visListe('604 · Rikeste gjenger', (L.rich || L.rows || []).slice ? (L.rich || L.rows || []) : [], r => true); liste.insertAdjacentHTML('beforeend', `<div class="liten">${esc(JSON.stringify(Object.keys(L)))}</div>`); }
+      else if (k === 'gjeng') { const L = await hentGjeng(); liste.innerHTML = `<b>604 · Månedens gjenger</b>${gRendr(L.month || L.richMonth)}<b style="display:block;margin-top:6px">604 · Rikeste gjenger (totalt)</b>${gRendr(L.rich)}`; }
     } catch (e) { vis('Lesefeil: ' + e, true); }
   };
 
