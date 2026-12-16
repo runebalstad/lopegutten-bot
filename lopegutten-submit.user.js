@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lopegutten Submit (skrivbare endepunkter)
 // @namespace    lgg
-// @version      1.3
+// @version      1.4
 // @description  Manuelle innsendinger til topplistene: 600 Makt, 602 Raskeste gudfar, 603 Ukens Oslo, 604 Tributt. Leseknapper for verifikasjon. Live-forslag på verdiene.
 // @match        https://lopegutten.com/*
 // @run-at       document-idle
@@ -74,7 +74,7 @@
       <button class="les" data-tp="10">10 %</button><button class="les" data-tp="50">50 %</button><button class="les" data-tp="100">100 %</button>
       <span class="liten" id="subTribInfo"></span>
     </div>
-    <div class="liten">gjeng.php a:'tribute' · fri mengde som spillets egen dialog · «til #1 +10 %»</div>
+    <div class="liten">inn i GJENGKASSA · pengene er BORTE for alltid · gir respekt + teller på «Rikeste gjenger · totalt innbetalt»</div>
     <div class="liste" id="subGjengInfo">ØBB: …</div>
     <h4>Les (verifikasjon)</h4>
     <div class="rad"><button class="les" data-les="top">600</button><button class="les" data-les="fast">602</button><button class="les" data-les="uke">603</button><button class="les" data-les="mine">mine pos</button><button class="les" data-les="gjeng">604</button></div>
@@ -166,10 +166,10 @@
     let a = Math.floor(+$('subTrib').value || 0);
     if (S) a = Math.min(a, Math.floor(S.money));
     if (a < 1000) { vis('Minst 1000 kr (og du må ha pengene).', true); return }
-    if (!confirm(`604 Tributt: betal ${kr(a)} til #1 (+10 % respekt)?`)) return;
+    if (!confirm(`Betal ${kr(a)} kr inn i gjengkassa?\n\nPengene er BORTE for alltid — du får dem aldri tilbake.\nDu får respekt (Månedens gjenger) og det teller på «Rikeste gjenger · totalt innbetalt».`)) return;
     try {
       const r = await gPost('tribute', { amount: a });
-      if (r && r.ok) { vis(`Betalt: serveren trakk ${kr(r.amount)} kr. Svar: ` + JSON.stringify(r).slice(0, 200)); if (S) { S.money -= r.amount; try { render() } catch (_) { } } }
+      if (r && r.ok) { vis(`Betalt inn: ${kr(r.amount)} kr er nå i gjengkassa (borte fra deg). ` + JSON.stringify(r).slice(0, 150)); if (S) { S.money -= r.amount; try { render() } catch (_) { } } gjengInfo().catch(() => { }); }
       else vis('Avslått: ' + feilTekst(r), true);
     } catch (e) { vis('Tributt-feil: ' + e, true); }
   };
@@ -187,10 +187,14 @@
     const nm = r.name || r.n || '?'; const j = ossGjeng(r) ? ' class="meg"' : '';
     return `<div${j}>${i === 0 ? '♛ ' : ''}${i + 1}. ${esc(nm)} — ${kr(gjengVerdi(r))}</div>`;
   }).join('') || '<i>tom</i>';
+  let kasseLinje = '';
   async function gjengInfo() {
-    const L = await hentGjeng(); if (!L || typeof L !== 'object') { $('subGjengInfo').textContent = 'ØBB: fant ikke gjenglistene'; return null }
+    const [L, me] = await Promise.all([hentGjeng(), (async () => { try { return typeof gPost === 'function' ? await gPost('me') : await api('gjeng.php', { a: 'me' }); } catch (_) { return null } })()]);
+    if (!L || typeof L !== 'object') { $('subGjengInfo').textContent = 'ØBB: fant ikke gjenglistene'; return null }
     const finn = lst => { const i = (lst || []).findIndex(ossGjeng); return i >= 0 ? `${i + 1}. plass (${kr(gjengVerdi(lst[i]))} kr)` : 'ikke på lista'; };
-    $('subGjengInfo').innerHTML = `ØBB · rikest denne måneden: ${esc(finn(L.richMonth))} · totalt gjennom tidene: ${esc(finn(L.rich))}`;
+    const g = me && me.gang;
+    if (g) kasseLinje = `kasse: ${kr(g.kasse || 0)} kr · innbetalt totalt: ${kr(g.paid || 0)} kr`;
+    $('subGjengInfo').innerHTML = `ØBB · rikest denne måneden: ${esc(finn(L.richMonth))} · totalt gjennom tidene: ${esc(finn(L.rich))}${kasseLinje ? `<div class="liten">${esc(kasseLinje)}</div>` : ''}`;
     return L;
   }
   gjengInfo().catch(() => { });
