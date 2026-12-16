@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name         Løpegutten toppliste-styring
 // @namespace    lopegutten
-// @version      1.3
+// @version      1.4
 // @description  Manuelt panel: makt/gfd/ukens til submit.php, tributt, og topplistene som nedtrekkslister (som Tekst-TV)
 // @match        https://lopegutten.com/*
-// @grant        unsafeWindow
+// @grant        none
 // ==/UserScript==
 (function () {
   'use strict';
-  const W = unsafeWindow;
+  const HS_FALL = (typeof HS_API !== 'undefined' && HS_API) || '/api';
 
   // ---------- CSS ----------
   const css = document.createElement('style');
@@ -88,14 +88,14 @@
   const kr = n => n >= 1e12 ? (n / 1e12).toFixed(1) + ' bn' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' mrd' : n >= 1e6 ? (n / 1e6).toFixed(0) + ' mill' : String(n);
 
   const api = async (path, body) => {
-    const r = await fetch(W.HS_API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch(HS_FALL + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     return r.json();
   };
 
   // ---------- identitet ----------
   function identitet() {
     let s = '?';
-    try { s = `${W.hsName()} · pid ${String(W.hsPid()).slice(0, 8)}…${W.store.get('gjTag') ? ' · ' + W.store.get('gjTag') : ''}`; } catch (_) {}
+    try { s = `${hsName()} · pid ${String(hsPid()).slice(0, 8)}…${store.get('gjTag') ? ' · ' + store.get('gjTag') : ''}`; } catch (_) {}
     $('#lgId').textContent = 'Som: ' + s;
   }
 
@@ -105,12 +105,12 @@
     if (manuell) return manuell;
     try {
       for (const k of ['saveI', 'save']) {
-        const raw = W.store.get(k);
+        const raw = store.get(k);
         if (!raw) continue;
         const s = JSON.parse(raw);
         if (s && s.gfDay != null && s.gid) return s.gid;   // slotten som eier gfd
       }
-      if (W.S && W.S.gid) return W.S.gid;
+      if (S && S.gid) return S.gid;
     } catch (_) {}
     return '';
   }
@@ -129,12 +129,12 @@
     const gid = finnGid();
     if (!makt) return msg('makt mangler', 'bad');
     if (gfd && !gid) return msg('gfd oppgitt, men fant ikke gid', 'bad');
-    if (!confirm(`Submit for ${W.hsName()}?\nmakt ${makt}${gfd ? ' · gfd ' + gfd + ' · gid ' + gid : ''}`)) return;
+    if (!confirm(`Submit for ${hsName()}?\nmakt ${makt}${gfd ? ' · gfd ' + gfd + ' · gid ' + gid : ''}`)) return;
     msg('sender…');
     const body = {
-      pid: W.hsPid(), gid, name: W.hsName(), makt, rank: 5, dist: 6, bad: 7,
+      pid: hsPid(), gid, name: hsName(), makt, rank: 5, dist: 6, bad: 7,
       year: 2000, ts: Date.now(), end: 2000, god: false, st: sesongSt(), days: 3652,
-      gv: 2, key: W.hsKey()
+      gv: 2, key: hsKey()
     };
     if (gfd) body.gfd = gfd;
     try {
@@ -149,7 +149,7 @@
   // ---------- gjeng ----------
   async function gjengMe() {
     try {
-      const r = await api('/gjeng.php', { a: 'me', pid: W.hsPid(), key: W.hsKey(), pname: W.hsName() });
+      const r = await api('/gjeng.php', { a: 'me', pid: hsPid(), key: hsKey(), pname: hsName() });
       if (r && r.ok && r.gang) {
         $('#lgGj').textContent = `${r.gang.tag} ${r.gang.name} · kasse ${kr(r.gang.kasse)} · betalt ${kr(r.gang.paid)}`;
         return r.gang;
@@ -160,7 +160,7 @@
   }
 
   async function rikListe() {
-    const r = await api('/gjeng.php', { a: 'lists', pid: W.hsPid(), key: W.hsKey(), pname: W.hsName() });
+    const r = await api('/gjeng.php', { a: 'lists', pid: hsPid(), key: hsKey(), pname: hsName() });
     return r && r.ok ? r : null;
   }
 
@@ -183,10 +183,10 @@
   $('#lgTGo').onclick = async () => {
     const a = Math.floor(Number(String($('#lgTrib').value).replace(/\D/g, '')) || 0);
     if (a < 1000) return msg('beløp for lite (min 1000)', 'bad');
-    if (!confirm(`Tributter ${kr(a)} fra ${W.hsName()}?`)) return;
+    if (!confirm(`Tributter ${kr(a)} fra ${hsName()}?`)) return;
     msg('sender…');
     try {
-      const r = await api('/gjeng.php', { a: 'tribute', pid: W.hsPid(), key: W.hsKey(), pname: W.hsName(), amount: a });
+      const r = await api('/gjeng.php', { a: 'tribute', pid: hsPid(), key: hsKey(), pname: hsName(), amount: a });
       if (!r.ok) return msg('avvist: ' + (r.err === 'tcap' ? 'dagens tributt-tak nådd' : (r.err || '?')), 'bad');
       $('#lgLeft').textContent = `igjen i dag: ${kr(r.left)} · gjeng respekt: ${r.resp || 0}`;
       msg(`ok — ${kr(r.amount)} innbetalt`, 'ok');
@@ -195,14 +195,14 @@
   };
 
   // ---------- ukens oslo (603) ----------
-  const iUke = () => !!(W.S && W.S.wk && !W.S.over);
+  const iUke = () => !!(S && S.wk && !S.over);
   async function ukeMe() {
     let d = null;
-    try { d = await fetch(W.HS_API + '/uke.php?pid=' + encodeURIComponent(W.hsPid())).then(r => r.json()) } catch (_) {}
+    try { d = await fetch(HS_FALL + '/uke.php?pid=' + encodeURIComponent(hsPid())).then(r => r.json()) } catch (_) {}
     const el = $('#lgUk');
     if (iUke()) {
-      const m = W.makt ? W.makt() : (W.S.makt | 0);
-      el.innerHTML = `uke ${d && d.no || '?'} (${(d && d.wk) || W.S.wk}) · nå i spillet: makt ${kr(m)}${d && d.mypos ? ` · på 603: pos ${d.mypos} ${kr((d.mine && d.mine.makt) || 0)}` : ''}`;
+      const m = makt ? makt() : (S.makt | 0);
+      el.innerHTML = `uke ${d && d.no || '?'} (${(d && d.wk) || S.wk}) · nå i spillet: makt ${kr(m)}${d && d.mypos ? ` · på 603: pos ${d.mypos} ${kr((d.mine && d.mine.makt) || 0)}` : ''}`;
       $('#lgUkGo').disabled = false;
     } else if (d && d.on) {
       el.textContent = `uke ${d.no} pågår — åpne UKENS-spillet i denne fanen for å sende`;
@@ -211,18 +211,18 @@
     return d;
   }
   $('#lgUkGo').onclick = async () => {
-    const S = W.S;
+    const GS = S;
     if (!iUke()) return msg('ikke i et ukens-spill — trykk 📰 UKENS og spill uka opp', 'bad');
-    const m = W.makt ? W.makt() : (S.makt | 0);
+    const m = typeof makt === 'function' ? makt() : (GS.makt | 0);
     if (!m) return msg('makt er 0', 'bad');
-    if (!confirm(`Ukens Oslo ${S.wk}:
-makt ${m} for ${W.hsName()}?`)) return;
+    if (!confirm(`Ukens Oslo ${GS.wk}:
+makt ${m} for ${hsName()}?`)) return;
     msg('sender…');
     const body = {
-      pid: W.hsPid(), gid: S.gid, name: W.hsName(), makt: m, rank: S.rankIdx | 0,
-      dist: Object.keys(S.dist || {}).length, bad: W.gfBadges ? W.gfBadges() : 0,
-      year: W.dayDate(S.day).getFullYear(), ts: Date.now(), end: 0, god: !!S.godUsed,
-      st: S.realStart || sesongSt(), days: S.day | 0, wk: S.wk, key: W.hsKey()
+      pid: hsPid(), gid: GS.gid, name: hsName(), makt: m, rank: GS.rankIdx | 0,
+      dist: Object.keys(GS.dist || {}).length, bad: typeof gfBadges === 'function' ? gfBadges() : 0,
+      year: dayDate(GS.day).getFullYear(), ts: Date.now(), end: 0, god: !!GS.godUsed,
+      st: GS.realStart || sesongSt(), days: GS.day | 0, wk: GS.wk, key: hsKey()
     };
     try {
       const r = await api('/submit.php', body);
@@ -247,14 +247,14 @@ makt ${m} for ${W.hsName()}?`)) return;
   let g604 = null;
   async function hent604() {
     if (g604 && Date.now() - g604.t < 60000) return g604.d;
-    const d = await api('/gjeng.php', { a: 'lists', pid: W.hsPid(), key: W.hsKey(), pname: W.hsName() });
+    const d = await api('/gjeng.php', { a: 'lists', pid: hsPid(), key: hsKey(), pname: hsName() });
     if (!d || !d.ok) throw new Error('gjeng-lister nei');
     g604 = { t: Date.now(), d };
     return d;
   }
   async function hentListe(l) {
     if (l.gjeng) return hent604();
-    return fetch(W.HS_API + l.url.replace('P', encodeURIComponent(W.hsPid()))).then(r => r.json());
+    return fetch(HS_FALL + l.url.replace('P', encodeURIComponent(hsPid()))).then(r => r.json());
   }
   function tegnListe(l, det) {
     const body = det.querySelector('.lbody');
@@ -293,8 +293,8 @@ makt ${m} for ${W.hsName()}?`)) return;
     msg('henter…');
     const out = [];
     try {
-      const t = await fetch(W.HS_API + '/top.php?pid=' + encodeURIComponent(W.hsPid())).then(r => r.json());
-      const f = await fetch(W.HS_API + '/fast.php?pid=' + encodeURIComponent(W.hsPid())).then(r => r.json());
+      const t = await fetch(HS_FALL + '/top.php?pid=' + encodeURIComponent(hsPid())).then(r => r.json());
+      const f = await fetch(HS_FALL + '/fast.php?pid=' + encodeURIComponent(hsPid())).then(r => r.json());
       const row = (j, k) => (j.rows || []).find(x => x.me);
       const tr = row(t), fr = row(f);
       $('#lgMakt1').textContent = (t.rows && t.rows[0]) ? `${t.rows[0].makt} (${t.rows[0].name})` : '?';
@@ -315,7 +315,7 @@ makt ${m} for ${W.hsName()}?`)) return;
 
   // ---------- oppstart ----------
   const boot = () => {
-    try { if (typeof W.hsPid !== 'function') return setTimeout(boot, 1000); } catch (_) { return setTimeout(boot, 1000); }
+    try { if (typeof hsPid !== 'function') return setTimeout(boot, 1000); } catch (_) { return setTimeout(boot, 1000); }
     identitet(); gjengMe(); ukeMe();
     setInterval(identitet, 10000); setInterval(() => { ukeMe() }, 60000);
   };
