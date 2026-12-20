@@ -201,7 +201,7 @@ globalThis.FIG = [ // [regex on title+body, choice text regex]
 globalThis.BTN = [ // [regex, button text regex or fn]
   [/TOLLKONTROLL|SALG FULLFØRT|NY RANG|GRATULERER/i, null, 'primary'],
   [/NORGESLISTA!|SPILLERKORT/i, /SENERE/i], [/NYTT I HOVEDKVARTERET/i, /SENERE/i], [/SALGET DENNE MÅNEDEN/i, /LA SELGERNE/i],
-  [/TO SPILL, ÉN SPILLER/i, /BEHOLD DETTE/i], [/NOKDA/i, /KJØP DEN/i], [/SPANER SVENDSEN/i, /VIS HAM VEIEN/i], [/GULLMEDALJEN/i, /LUKTER JUKS/i],
+  [/NOKDA/i, /KJØP DEN/i], [/SPANER SVENDSEN/i, /VIS HAM VEIEN/i], [/GULLMEDALJEN/i, /LUKTER JUKS/i],
   [/VIDEOSJAPPA TIL ARVID/i, /KJØP SJAPPA|NEI/i], [/SPESIALOPPDRAG/i, /NEI TAKK|DET VAR FISK/i], [/BERGEN-BLANDING/i, /KJØR, ALI/i], [/HUSLEIA TIL ALI/i, /BETAL DEN DOBLE/i],
   [/NØKKELEN ER DIN|VILLAEN/i, /SENERE/i], [/Helikopteret står på taket/i, /Bli og ta/i], [/sharkslip|NOTATBOKA/i, /TA LÅNET/i], [/LÅNEHAIEN \/ PERSONSØKEREN/i, /GÅ TIL LÅNEHAIEN/i],
   [/TEKST-TV/i, /^Videre$/i],
@@ -210,6 +210,8 @@ globalThis.BTN = [ // [regex, button text regex or fn]
 ];
 async function handle(inf) {
   const text = inf.title + ' || ' + inf.body;
+  // husregel 4: «TO SPILL, ÉN SPILLER» → velg aldri, stopp boten (eieren spiller kanskje på en annen enhet)
+  if (/TO SPILL, ÉN SPILLER|TWO GAMES, ONE PLAYER/i.test(text)) { console.log('TO SPILL, ÉN SPILLER – stopper uten å velge'); if (typeof process !== 'undefined' && process.exit) process.exit(5); return 'decide' }
   // year 2000 window: go home (keep the Imperiet slot untouched)
   if (/y2kslip/.test(inf.cls)) { const b = inf.btns.find(b => !b.primary && !b.dis) ; await clickIdx(b ? b.i : 0); return 'y2k-home ' + (b && b.t) }
   // special interactive slips
