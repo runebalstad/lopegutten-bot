@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Nattlig gjengjobb kl 00:03 — startes av lg-gang.timer (systemd --user)
 # Regler: STOP-fil sjekkes, ingen overlapping, syntakssjekk, privat logg (kortkoder!)
+# LG_FIGHT=tveita (overstyr med LG_FIGHT-miljøvariabel): gatekamp pinnes til Tveita
+# så lenge vi ikke leder med 20+ der. Leder vi trygt, spares kampen.
 set -u
 K=/home/rune/lopegutten-bot
 L=/home/rune/.local/share/lopegutten-bot/gang-natt
@@ -19,4 +21,4 @@ LOG="$L/gang-$(date +%Y%m%d-%H%M%S).log"
 touch "$LOG"; chmod 600 "$LOG"
 cd "$K" || exit 1
 echo "$(date -Is) starter nattrunde (LG_PAR=3) — logg $LOG"
-exec env LG_PAR=3 node "$K/gang-all.mjs" >> "$LOG" 2>&1
+exec env LG_PAR=3 LG_FIGHT="${LG_FIGHT:-tveita}" node "$K/gang-all.mjs" >> "$LOG" 2>&1
