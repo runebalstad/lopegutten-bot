@@ -1,6 +1,6 @@
 // Daily gang chores for one player card: tribute up to the daily respect cap,
 // the daily street fight, and this member's daily share of the weekly sales job.
-// Usage: LG_CARD=XXXXXXXXXXXX node gang.mjs [tribute,fight,job] [chunk]
+// Usage: LG_CARD=XXXXXXXXXXXX node gang.mjs [prot,tribute,fight,job] [chunk]
 // Each card gets its own browser profile, so several cards can run in parallel.
 import puppeteer from 'puppeteer-core';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -119,13 +119,69 @@ let FIGHTST = 'ok'; // ok = ikke gjort, used = kamp brukt, spart = spart (leder 
 const stWrite = () => {
   try {
     let d = {}; try { d = JSON.parse(readFileSync(STATUSFIL, 'utf8')) } catch (_) {}
-    d[CODE] = { at: Date.now(), resp: G.respToday || 0, cap: G.respCap || 3000, jt: G.job ? G.job.myToday : null, jp: G.job ? G.job.perDay : null, jd: G.job ? !!G.job.done : null, fight: FIGHTST };
+    const prev = d[CODE] || {};
+    const sameDay = prev.at && Date.now() - prev.at < 20 * 3600e3;
+    // Kamp som er brukt eller spart skal ikke skrives tilbake til «ok» samme dag.
+    const fight = (sameDay && (prev.fight === 'used' || prev.fight === 'spart') && FIGHTST === 'ok') ? prev.fight : FIGHTST;
+    const jt = G.job ? G.job.myToday : null;
+    d[CODE] = {
+      at: Date.now(),
+      resp: Math.max(G.respToday || 0, sameDay ? (prev.resp || 0) : 0),
+      cap: G.respCap || prev.cap || 3000,
+      jt: jt == null ? (sameDay ? prev.jt : null) : Math.max(jt, sameDay ? (prev.jt || 0) : 0),
+      jp: (G.job && G.job.perDay) || prev.jp || null,
+      jd: !!(G.job && G.job.done) || !!(sameDay && prev.jd),
+      fight
+    };
     writeFileSync(STATUSFIL, JSON.stringify(d));
   } catch (e) { say('status-skriv feil', String(e.message || e)) }
 };
 stWrite();
 
 say('GANG', G);
+
+// ---- beskyttelse: fyll mannskap og våpen til beskyttelse() ligger på taket (95 %).
+// Folk og våpen løfter også kgStr — styrken i dagens gatekamp. Dyr mann først: legionær, torpedoer. ----
+if (STEPS.has('prot')) {
+  const E = (fn, arg) => page.evaluate(fn, arg);
+  const cnt = k => E(k2 => ({ l: S.leg | 0, r: S.roid | 0, t: S.torps | 0, f: S.friends | 0, g: S.tryg | 0 })[k2], k);
+  const prot = () => E(() => protection() | 0);
+  const cash = () => E(() => S.money | 0);
+  const before = await prot();
+  let rounds = 0, buys = 0;
+  while ((await prot()) < 95 && rounds < 6) {
+    await globalThis.closeAll();
+    await E(() => document.querySelector('#aProt')?.click()); await sleep(1200);
+    if (!(await E(() => !!document.querySelector('#slip [data-tab="k"]')))) { say('PROT: fikk ikke åpnet beskyttelsesslipen'); break }
+    rounds++;
+    let bought = 0;
+    const kinds = (await E(() => S.rankIdx | 0)) >= 3 ? ['l', 'r', 't', 'f', 'g'] : ['r', 't', 'f', 'g'];
+    for (const kind of kinds) {
+      if ((await cash()) < 600000) break;
+      const c0 = await cnt(kind);
+      await E(k => document.querySelector(`#slip [data-hire="${k}"]`)?.click(), kind); await sleep(700);
+      if ((await cnt(kind)) > c0) { bought++; continue }
+      for (let i = 0; i < 6; i++) {
+        if (!(await E(k => !!document.querySelector(`#slip [data-cfill="${k}"]`), kind))) break;
+        const c1 = await cnt(kind);
+        await E(k => document.querySelector(`#slip [data-cfill="${k}"]`)?.click(), kind); await sleep(700);
+        if ((await cnt(kind)) <= c1) break;
+        bought++;
+      }
+    }
+    if ((await cash()) >= 600000) { // våpen til de våpenløse musklene: karatepinner, ett klikk fyller alle
+      const w0 = await E(() => weaponCount() | 0);
+      await E(() => document.querySelector('#slip [data-tab="v"]')?.click()); await sleep(700);
+      await E(() => document.querySelector('#slip [data-wfill="kp"]')?.click()); await sleep(900);
+      if ((await E(() => weaponCount() | 0)) > w0) bought++;
+    }
+    buys += bought;
+    await globalThis.closeAll();
+    if (!bought) break;
+  }
+  await globalThis.closeAll();
+  say('PROT', { before, after: await prot(), money: await cash(), rounds, buys });
+}
 
 // ---- tribute: many small payments, last one sized to land on the cap ----
 if (STEPS.has('tribute') && G.respToday < G.respCap) {
@@ -171,7 +227,7 @@ if (STEPS.has('fight')) {
       out.ans = { ok: !!(R && R.ok), tag: D.A && D.A.tag, d: D.name, err: R && !R.ok ? R.err : null };
       if (out.ans.ok) { const m2 = await kgLoad(true); if (m2 && m2.me) m = m2; D = m.gang && m.gang.duel; }
     }
-    if (!(m.left > 0)) { out.err = 'used'; out.left = m.left; return out; }
+    if (!(m.left > 0)) { out.err = 'used'; out.left = m.left | 0; return out; }
     const str = kgStr(), rows = [];
     const pre = async id => { for (let k = 0; k < 5; k++) { const P = await kgPost('pre', { d: id, str }); if (P && P.ok) return P; if (P && P.err === 'nogang') return null; await new Promise(r => setTimeout(r, 1500 * (k + 1))) } return null };
     const lead = d => { const mine = (d.pts.find(p => p.gid === m.me.gid) || {}).pts || 0; const oth = Math.max(0, ...d.pts.filter(p => p.gid !== m.me.gid).map(p => p.pts)); return mine - oth };
@@ -192,6 +248,7 @@ if (STEPS.has('fight')) {
     return { str, rows, ans: out.ans, throw: out.throw, err: out.err, left: out.left };
   }, { try: process.env.LG_GLOVE !== '0', min: +(process.env.LG_GLOVE_MIN || 0.5), pot: +(process.env.LG_GLOVE_POT || 0) });
   say('FIGHT PICK', pick);
+  if (pick.err === 'used') { FIGHTST = 'used'; say('FIGHT USED', 'dagens kamp var alt brukt') }
   if (pick.ans) say('DUELL', pick.ans.ok ? `svarte JA på utfordringen fra [${pick.ans.tag}] om ${pick.ans.d || 'bydelen'}` : `kunne ikke svare: ${pick.ans.err}`);
   if (pick.throw) say('HANSKEN', pick.throw.ok ? `kastet om ${pick.throw.d} (pott kr ${pick.throw.pot}) — vinneren tar bydelen` : `kast feilet: ${pick.throw.err}`);
   if (pick.rows && pick.rows.length) {
@@ -203,12 +260,14 @@ if (STEPS.has('fight')) {
     // Hansken (ukas duell, vinneren tar bydelen): innkommende utfordring besvares ALLTID med JA.
     // Kast gjøres bare av sjef/høyre hånd (Joker) når vi ikke allerede har en duell denne uka.
     // LG_GLOVE=0 slår av kast · LG_GLOVE_POT=pott i kr (0 = bare æren) · LG_GLOVE_MIN=minste sjanse (0.5).
+    // LG_NODUEL=1: ukas duell-overstyring av, tvungen LG_FIGHT gjelder.
     const [list, mg] = wanted.split(':'), want = list.split(',').filter(Boolean), margin = +mg || 20;
     // «duel» i lista = bydelen der gjengen er i en akseptert duell (hoppes over når det ikke er noen); en duell vinnes på antall seire, så ingen margin der
     const rowOf = id => id === 'duel' ? pick.rows.find(r => r.duel) : pick.rows.find(r => r.id === id);
     const ok = r => r && (r.duel || r.lead < margin);
-    // aktiv duell denne uka overstyrer alt: flest seire i duellbydelen vinner bydelen
-    const drow = pick.rows.find(r => r.duel);
+    // aktiv duell denne uka overstyrer alt: flest seire i duellbydelen vinner bydelen.
+    // LG_NODUEL=1 overstyrer ikke — tvungen LG_FIGHT-liste gjelder (innkommende dueller besvares fortsatt JA).
+    const drow = process.env.LG_NODUEL ? null : pick.rows.find(r => r.duel);
     const best = drow ? drow.id
       : (want.length > 1 || (want.length && want[0] !== 'duel'))
       ? want.map(id => ({ id, r: rowOf(id) })).find(x => ok(x.r))?.r?.id
