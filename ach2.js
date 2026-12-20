@@ -223,6 +223,10 @@ async function bgDialog(inf) {
     // Bergen v2: rolig-periode / kamp brukt i dag / kun-cooldown ⇒ ingen angrep nå. Lukk slippet og la dagene gå –
     // «Vent»-knappen brygger IKKE dagen, så Vent-spam låser figuren fast på samme dag.
     if (!open.length || g.rolig > 0 || g.fIdag || g.cool > 0) {
+      // Bergen v2: «VENT EN DAG» i bydelspanelet brygger dagen (den gamle «Vent»-knappen i bydelene gjorde ikke det).
+      // Brukes gjennom rolig-periode/kamp-brukt/cooldown – og av VENT-fallet under tørrdag-vent.
+      const v = await clickBtn(/^VENT EN DAG/i);
+      if (v) { say(`Bergen: ${g.rolig > 0 ? 'rolig ' + g.rolig + ' d' : g.fIdag ? 'kamp brukt i dag' : 'cooldown ' + g.cool + ' d'} – venter en dag`); return 'bg-rolig-vent' }
       const c = await clickBtn(/^Lukk|^Close/);
       if (c) { say(`Bergen: ${g.rolig > 0 ? 'rolig ' + g.rolig + ' d' : g.fIdag ? 'kamp brukt i dag' : 'cooldown ' + g.cool + ' d'} – lukker og venter`); return 'bg-rolig-close' }
     }
@@ -245,23 +249,9 @@ async function bgStep(s) {
       if (await clickSel('#layLowBtn')) { await globalThis.wait(700); return 'bg-home-ask' }
       return 'bg-here-done';
     }
-    // rolig-periode/cooldown: ingen vinning mulig i dag – reis hjem og spill normalt til perioden er over
-    if (g.rolig > 0 || g.cool > 0) {
-      if (await clickSel('#bgCard')) {
-        await globalThis.wait(800);
-        const h = await clickBtn(/Reis hjem|Hjem til Oslo|Oslo/i);
-        await globalThis.wait(800);
-        if (h) { say(`Bergen: rolig ${g.rolig || g.cool} d – reiser hjem`); return 'bg-hjem' }
-      }
-      await globalThis.closeAll();
-      // 2. forsøk: klikk enhver synlig 'Reis hjem'-knapp direkte, ellers STÅ HER – aldri åpne bydeler i rolig-periode
-      const h2 = await clickBtn(/Reis hjem til Oslo|Reis hjem/i);
-      if (h2) { await globalThis.wait(800); say('Bergen: rolig – reiser hjem (fallback)'); return 'bg-hjem' }
-      say('Bergen: rolig ' + (g.rolig || g.cool) + ' d – venter i byen');
-      return 'bg-rolig-sitt';
-    }
-    if (await clickSel('.bgat-dist')) { await globalThis.wait(800); return 'bg-open-dist' }
-    if (await clickSel('#bg2Here')) { await globalThis.wait(800); return 'bg-open-here' }
+    // Bergen v2: #bgCard og .bgat-dist er døde velgere – alle veier går gjennom bydelspanelet
+    // (#bg2Here → .bg2slip), der bgDialog angriper når kamp er mulig og «VENT EN DAG» ellers.
+    if (await clickSel('#bg2Here')) { await globalThis.wait(900); return 'bg-open-here' }
     return 'bg-here-idle';
   }
   if (bgDone(g) || g.rnBlock) return null;
