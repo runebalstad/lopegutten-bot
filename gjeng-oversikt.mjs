@@ -8,8 +8,9 @@ const D = '/home/rune/.local/share/lopegutten-bot/';
 const FILE = process.env.LG_CARDS || `${process.env.HOME}/.config/lopegutten-bot/cards.txt`;
 const cards = readFileSync(FILE, 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => { const p = l.split(/\s+/); return [p[0], p.slice(1).join(' ') || p[0]] });
 for (const [code, navn] of cards) {
+  let browser;
   try {
-    const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true, userDataDir: D + 'card-' + code, protocolTimeout: 120000, args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] });
+    browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true, userDataDir: D + 'card-' + code, protocolTimeout: 120000, args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] });
     const page = (await browser.pages())[0] || await browser.newPage();
     await page.goto('https://lopegutten.com/', { waitUntil: 'domcontentloaded', timeout: 120000 });
     await page.waitForFunction(() => typeof store !== 'undefined', { timeout: 90000 });
@@ -19,6 +20,6 @@ for (const [code, navn] of cards) {
       return Sx ? { dag: Sx.day, rank: Sx.rankIdx, nick: Sx.dyn?.nick || '-', fam: Sx.dyn?.fam || '-', money: Math.round(Sx.money || 0), swiss: Sx.swiss ? Math.round(Sx.swiss.bal || 0) : 0, over: !!Sx.over } : { tom: 1 };
     });
     console.log(navn + ' (' + code + '): ' + JSON.stringify(r));
-    await browser.close();
   } catch (e) { console.log(navn + ': FEIL ' + String(e).slice(0, 50)) }
+  finally { if (browser) await browser.close().catch(() => {}) } // ellers blir profilen låst til neste kjøring
 }

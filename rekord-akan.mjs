@@ -4,6 +4,7 @@
 //   plan : leser tilstanden og skriver planen, klikker ingenting
 //   kjør : spiller planen til salget er gjort eller tida er ute
 import puppeteer from 'puppeteer-core';
+import { sikkerSlutt } from './sikker-slutt.mjs';
 import { appendFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,23 +23,24 @@ const say = (...a) => { const l = new Date().toISOString().slice(11, 19) + ' ' +
 console.log = say;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true, userDataDir: PROFILE, protocolTimeout: 600000, args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] });
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true, userDataDir: PROFILE, handleSIGINT: false, handleSIGTERM: false, protocolTimeout: 600000, args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] });
 const page = (await browser.pages())[0] || await browser.newPage();
 page.setDefaultTimeout(60000);
+const close = sikkerSlutt({ browser, page, say, lagre: async () => { try { if (S && S.imp && !S.over) { saveGame(); await skyPush('saveI'); await skyPush('prof') } } catch (e) {} } });
 page.on('pageerror', e => say('PAGEERR', String(e).slice(0, 200)));
 await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
 await page.goto('https://lopegutten.com/', { waitUntil: 'domcontentloaded', timeout: 120000 });
 await page.waitForFunction(() => typeof impResume === 'function' && typeof store !== 'undefined', { timeout: 120000 });
 await sleep(3000);
 const card = await page.evaluate(() => (store.get('cardCode', '') || '').slice(0, 4));
-if (card !== CARD4) { say('FEIL KORT', card, '– stopper'); await browser.close(); process.exit(2) }
+if (card !== CARD4) { say('FEIL KORT', card, '– stopper'); await close(); process.exit(2) }
 for (let n = 0; n < 6; n++) {
   // «TO SPILL, ÉN SPILLER»: aldri velge – bare stoppe
   if (await page.evaluate(() => { const v = document.querySelector('#veil'); return !!(v && !v.hidden && /TO SPILL|TWO GAMES/i.test(document.querySelector('#slip')?.innerText || '')) })) {
     // Bare når eieren har sagt ja for akkurat denne kjøringen (LG_CONFLICT=pc): fortsett det nyeste spillet fra den andre enheten.
-    if (process.env.LG_CONFLICT !== 'pc') { say('KONFLIKT – stopper uten å velge'); await browser.close(); process.exit(5) }
+    if (process.env.LG_CONFLICT !== 'pc') { say('KONFLIKT – stopper uten å velge'); await close(); process.exit(5) }
     const t = await page.evaluate(() => { const b = [...document.querySelectorAll('#slip footer button, #slip .body button')].find(b => /FORTSETT DET FRA/i.test(b.innerText)); if (!b) return null; b.click(); return b.innerText.trim() });
-    say('KONFLIKT – valgte', t); if (!t) { await browser.close(); process.exit(5) }
+    say('KONFLIKT – valgte', t); if (!t) { await close(); process.exit(5) }
     await sleep(4000); continue;
   }
   const c = await page.evaluate(() => { const v = document.querySelector('#veil'); if (!v || v.hidden) return null; const b = [...document.querySelectorAll('#slip footer button')].filter(b => !b.disabled); const x = b.find(b => /SENERE|LUKK|OK|FORTSETT/i.test(b.innerText)) || b[0]; if (x) { x.click(); return x.innerText } return 'none' });
@@ -47,7 +49,7 @@ for (let n = 0; n < 6; n++) {
 if (MODE === 'plan') await page.evaluate(() => { window.saveGame = () => {}; window.skyPush = async () => {} }); // plan: ingen lagring
 await page.evaluate(() => impResume());
 await sleep(4000);
-if (!(await page.evaluate(() => !!(S && S.imp && !S.over && S.rankIdx === 5)))) { say('Fant ikke Gudfar-spillet i Imperiet – stopper'); await browser.close(); process.exit(3) }
+if (!(await page.evaluate(() => !!(S && S.imp && !S.over && S.rankIdx === 5)))) { say('Fant ikke Gudfar-spillet i Imperiet – stopper'); await close(); process.exit(3) }
 
 const tab = { evaluate: (fn, a) => page.evaluate(fn, a), select: (s, v) => page.select(s, v), fill: async s => { await page.$eval(s, el => { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })) }) }, type: (s, t) => page.type(s, t, { delay: 15 }) };
 globalThis.browser = { tab: () => tab }; globalThis.tab = tab; globalThis.print = (...a) => say(...a); globalThis.EX_SAY = s => say('EX', s);
@@ -88,7 +90,7 @@ const s0 = await st(); FIX = { dSale: s0.dSale, dWin: s0.dWin, saleDate: s0.sale
 say('TILSTAND', { date: s0.date, salgsdag: s0.saleDate, money: s0.money, heat: s0.heat, dagerTilSalg: s0.dSale - s0.day, mangler: Math.round(missVal(s0)) });
 for (const [id, g] of Object.entries(s0.goods)) say(' ', id.padEnd(3), 'mål', g.target, 'har', g.inv, '+ lager', g.stash);
 say('FØRSTE TUR', pickCountry(s0));
-if (MODE === 'plan') { await browser.close(); process.exit(0) }
+if (MODE === 'plan') { await close(); process.exit(0) }
 
 // ---- overstyringer: ingen salg før mai-uka, kjøp bare det som mangler ----
 let trip = null, sold = false, salesBefore = null, clickDay = null; // sold blir sann først når spillet har bokført salget (S.st.sales øker)
@@ -159,4 +161,4 @@ await sleep(sold ? 8000 : 1000); // la rekord-beskjeden komme
 const fin = await E(() => ({ date: dayDate(S.day).toISOString().slice(0, 10), money: Math.round(S.money), biggest: S.st && S.st.biggest }));
 say(sold ? 'SOLGT' : 'SLUTT UTEN SALG', fin);
 await E(async () => { try { saveGame(); await skyPush('saveI'); await skyPush('prof') } catch (e) {} });
-await browser.close();
+await close();

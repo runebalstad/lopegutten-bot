@@ -3,6 +3,7 @@
 // Each attempt is a new figure in family Kodesen with «Familiens velsignelse». A failed attempt
 // (lost gamble, death, behind schedule) starts the next figure until the time is up or Gudfar is reached.
 import puppeteer from 'puppeteer-core';
+import { sikkerSlutt } from './sikker-slutt.mjs';
 import { appendFileSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,11 +28,12 @@ console.log = say;
 const MILESTONES = JSON.parse(process.env.LG_MILESTONES || '[]');
 
 const browser = await puppeteer.launch({
-  executablePath: '/usr/bin/chromium', headless: true, userDataDir: PROFILE, protocolTimeout: 600000,
+  executablePath: '/usr/bin/chromium', headless: true, userDataDir: PROFILE, handleSIGINT: false, handleSIGTERM: false, protocolTimeout: 600000,
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
 });
 const page = (await browser.pages())[0] || await browser.newPage();
 page.setDefaultTimeout(60000);
+const close = sikkerSlutt({ browser, page, say, lagre: () => { try { if (S && !S.over) saveGame() } catch (e) {} } });
 const seenErr = new Map();
 page.on('pageerror', err => { const k = String(err).slice(0, 300); if (Date.now() - (seenErr.get(k) || 0) > 600000) { seenErr.set(k, Date.now()); say('PAGEERR', k) } });
 await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
@@ -41,10 +43,10 @@ await page.waitForFunction(() => typeof restoreDialog === 'function' && typeof s
 await page.evaluate(() => { if (window.__dlgFix) return; window.__dlgFix = setInterval(() => { const v = document.querySelector('#veil'); if (!v || v.hidden) return; const b = [...document.querySelectorAll('#slip button, .dlg button')].find(x => !x.disabled && /^(ok|lukk|ferdig|videre|forstått|prøv igjen)$/i.test(x.textContent.trim())); if (b) b.click(); }, 2000); });
 await new Promise(r => setTimeout(r, 3000));
 const linked = await page.evaluate(() => !!store.get('cardCode', ''));
-if (!linked) { await browser.close(); throw new Error('profile is not linked to a player card') }
+if (!linked) { await close(); throw new Error('profile is not linked to a player card') }
 for (let n = 0; n < 6; n++) {
   // two-games conflict (e.g. the owner plays Imperiet on another device): never choose, just stop
-  if (await page.evaluate(() => { const v = document.querySelector('#veil'); return !!(v && !v.hidden && /TO SPILL, ÉN SPILLER|TWO GAMES, ONE PLAYER/i.test(document.querySelector('#slip')?.innerText || '')) })) { say('CONFLICT dialog – stopping without choosing'); await browser.close(); process.exit(5) }
+  if (await page.evaluate(() => { const v = document.querySelector('#veil'); return !!(v && !v.hidden && /TO SPILL, ÉN SPILLER|TWO GAMES, ONE PLAYER/i.test(document.querySelector('#slip')?.innerText || '')) })) { say('CONFLICT dialog – stopping without choosing'); await close(); process.exit(5) }
   const c = await page.evaluate(() => { const v = document.querySelector('#veil'); if (!v || v.hidden) return null; const b = [...document.querySelectorAll('#slip footer button')].filter(b => !b.disabled); const x = b.find(b => /SENERE|LUKK|OK|FORTSETT/i.test(b.innerText)) || b[0]; if (x) { x.click(); return x.innerText } return 'none' });
   if (!c) break; await new Promise(r => setTimeout(r, 1000));
 }
@@ -125,4 +127,4 @@ if (result) {
   try { const r = await fetch('https://lopegutten.com/api/fast.php?pid=' + encodeURIComponent(pid)); say('FAST', (await r.text()).slice(0, 1500)) } catch (e) { say('FAST err', String(e)) }
 }
 say('SAVES', await page.evaluate(() => { const slot = s => { const d = store.get(s, null), Sx = d && d.S; return Sx ? { day: Sx.day, rank: Sx.rankIdx, nick: Sx.dyn && Sx.dyn.nick, over: !!Sx.over } : null }; return { save: slot('save'), saveI: slot('saveI') } }));
-await browser.close();
+await close();

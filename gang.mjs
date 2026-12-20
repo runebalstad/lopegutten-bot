@@ -3,6 +3,7 @@
 // Usage: LG_CARD=XXXXXXXXXXXX node gang.mjs [prot,tribute,fight,job] [chunk]
 // Each card gets its own browser profile, so several cards can run in parallel.
 import puppeteer from 'puppeteer-core';
+import { sikkerSlutt } from './sikker-slutt.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
@@ -22,11 +23,12 @@ console.log = say;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const browser = await puppeteer.launch({
-  executablePath: '/usr/bin/chromium', headless: true, userDataDir: PROFILE, protocolTimeout: 180000,
+  executablePath: '/usr/bin/chromium', headless: true, userDataDir: PROFILE, handleSIGINT: false, handleSIGTERM: false, protocolTimeout: 180000,
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
 });
 const page = (await browser.pages())[0] || await browser.newPage();
 page.setDefaultTimeout(60000);
+const close = sikkerSlutt({ browser, page, say, lagre: async () => { try { if (S && !S.over) saveGame(); await skyPush(S && S.imp ? 'saveI' : 'save'); await skyPush('prof') } catch (e) {} } });
 page.on('pageerror', err => say('PAGEERR', String(err).slice(0, 200)));
 await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
 await page.goto('https://lopegutten.com/', { waitUntil: 'domcontentloaded', timeout: 120000 });
@@ -97,7 +99,7 @@ for (let k = 0; k < 20 && !await inGame(); k++) {
   if (r === 'nosave') break;
   await sleep(1500);
 }
-if (!await inGame()) { say('NO NORMAL GAME'); await browser.close(); process.exit(2) }
+if (!await inGame()) { say('NO NORMAL GAME'); await close(); process.exit(2) }
 await settle();
 const game = () => page.evaluate(() => ({ day: S.day, money: Math.round(S.money), rank: S.rankIdx, imp: !!S.imp }));
 say('GAME', await game());
@@ -111,7 +113,7 @@ const gang = () => page.evaluate(async () => {
   return null;
 });
 let G = await gang();
-if (!G) { say('NOT IN A GANG'); await browser.close(); process.exit(3) }
+if (!G) { say('NOT IN A GANG'); await close(); process.exit(3) }
 
 // ---- status: dagens gjengjobb per kort, lest av panelet via den lille statusserveren ----
 const STATUSFIL = process.env.LG_STATUS_FILE || join(homedir(), '.local/share/lopegutten-bot/gjeng-status.json');
@@ -324,4 +326,4 @@ await settle();
 stWrite();
 await page.evaluate(async () => { try { if (S && !S.over) saveGame(); await skyPush(S && S.imp ? 'saveI' : 'save'); await skyPush('prof') } catch (e) {} });
 say('END', await game(), G);
-await browser.close();
+await close();
