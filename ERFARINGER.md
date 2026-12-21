@@ -389,3 +389,20 @@ lever fint som gjengkort. Vakta hindrer bare en dobbel gren når saveI allerede 
 gang.mjs velger nå alltid Imperiet i år-2000-vinduet (også når saveI er opptatt), og
 impSaved()-vakta i jobb-steppen er fjernet — kort ved dag 3645+ (LSZH) selger videre.
 Den normale lagringen blir imp-spillingen; gamle saveI blir stående uresumert.
+
+────────────────────────
+
+### «To spill, én spiller» og 11 parallelle kort (21. des) ##
+
+* «To spill, én spiller» er spillets sky-lagringskonflikt (skyslip): den kommer når den
+lokale lagringen har usynkroniserte endringer OG skyen har et annet/ferskere lagring fra
+en annen enhet. Veksles det mellom økter (bot pusher på slutten) kommer den aldri — bare
+ved ekte overlapp, f.eks. at eieren spiller kortet på egen maskin mens boten har det i gang.
+* Det er IKKE en servergrense. Test med LG_PAR=11 (alle 11 kortene samtidig): 10/11 ok
+på ~3 min, ingen «slow»-throttling, én forbigående PAGEERR (T5AY, klarte seg likevel).
+PZUD stoppet på TO SPILL — riktig etter husregel 4: eieren spilte selv (snap-chromium
+under /home/rune var åpen). Å velge i dialogen ville forkastet den ene siden.
+* ballnett takler det lettvindt: 8 kjerner, topp last 4,0, +~2 GB RAM for 11 chromium
+(~180 MB hver), 15,6 GB totalt. gang-natt.sh kjører nå LG_PAR=11 som standard.
+* Etterspill: vil eieren spille ett kort selv mens nattrunden går, må det kortet kunne
+hoppes over — per-kort-skip finnes ikke ennå (kasse/STOP-gjeng stopper alt).

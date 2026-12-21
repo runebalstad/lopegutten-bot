@@ -20,5 +20,5 @@ fi
 LOG="$L/gang-$(date +%Y%m%d-%H%M%S).log"
 touch "$LOG"; chmod 600 "$LOG"
 cd "$K" || exit 1
-echo "$(date -Is) starter nattrunde (LG_PAR=3) — logg $LOG"
-exec env LG_PAR=3 LG_FIGHT="${LG_FIGHT:-tveita:9999}" LG_NODUEL=1 LG_GLOVE=0 node "$K/gang-all.mjs" >> "$LOG" 2>&1
+echo "$(date -Is) starter nattrunde (LG_PAR=11) — logg $LOG"
+exec env LG_PAR=11 LG_FIGHT="${LG_FIGHT:-tveita:9999}" LG_NODUEL=1 LG_GLOVE=0 node "$K/gang-all.mjs" >> "$LOG" 2>&1
