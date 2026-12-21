@@ -444,3 +444,22 @@ med en gang. Eierens egen figur står med kr 0 i jobben; det er de 11 kortene so
   *Avveining:* tømte kort har lite handelskapital, så ukas gjengjobb (salgstak 55,5 mill/dag
   per kort) blir travere å nå — vil en ha både full jobb og tømming, sett
   LG_TRIBUTE_KEEP≈60 mill så turnoveren rekker taket.
+
+## Bank som mellomlager (21. des.)
+
+* **Dagens tributt-grense per figur (serverens 'tcap')**: penger UTENFOR respekt-taket går
+  også i kassa, men bare opp til en daglig figur-grense — PZUD stoppet etter ~40–50 mill
+  i dag (nekter selv 1 mill etterpå), DCLF tok 109 mill samme dag. Grensen er per figur
+  per dag og tilsynelatende uavhengig av respekt. Målbar med `probe-tcap.mjs <profil>`
+  (bisecter med ekte betalinger — de lander i kassa uansett).
+* **Zürich-banken** (Banque Brändli & Fils, `S.swiss`): åpning 250k (rank 4), innskudd
+  gratis og umiddelbart, **uttak tar 7 dager og koster 2 %** (pend-liste, `swissTick`
+  utbetales når S.day når pend-dagen). Ingen renter — banken er bare trygt mellomlager.
+* Tributt-steget i `gang.mjs` har nå tre faser: (1) 10 mill-pakker til respekt 3000,
+  (2) 100 mill-pakker til tcap nekter, (3) **bank-fase**: resten minus arbeidskapital
+  settes i banken; når bankbalansen når 1 mrd (LG_BANK_PAY) tas 1 mrd ut om gangen —
+  den lander på hånden 7 dager senere og tributteres av en senere nattrunde.
+  Arbeidskapital LG_TRIBUTE_KEEP er nå **10 mill** (bevis: 6,6 mill på hånden nådde
+  salgstaket 55,5 mill i jobbstegets handel).
+* Verifisert: PZUD 124,3 mill i bank (bal persisterer i saveI via sky-push), ALSK tømt
+  25,6 mill til kassa og resp 166→3000 i samme kjøring.

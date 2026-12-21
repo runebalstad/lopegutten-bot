@@ -198,15 +198,36 @@ if (STEPS.has('prot')) {
   say('PROT', { before, after: await prot(), money: await cash(), rounds, buys });
 }
 
+// ---- bank: penger som ikke fick betalt i dag (tcap) sover trygt i Zürich til de kan tributteres.
+// Innskudd er gratis og umiddelbart; uttak tar 7 dager og koster 2 % (BANK.fee/days).
+// Når bankbalansen når 1 mrd (LG_BANK_PAY) tas 1 mrd ut om gangen — den lander på hånden
+// om 7 dager og blir tributtert av en senere nattrunde.
+const bankPhase = async (reason) => {
+  const r = await page.evaluate((keep, openFee, chunk) => {
+    try {
+      if (S.rank < 4) return 'rank-for-lav';
+      if (!S.swiss) { if (S.money < openFee) return 'ikke-raad-til-apning'; S.money -= openFee; S.swiss = { bal: 0, pend: [] } }
+      const dep = Math.floor(S.money - keep);
+      if (dep > 0) { S.money -= dep; S.swiss.bal += dep }
+      let out = 0;
+      while (S.swiss.bal >= chunk) { S.swiss.bal -= chunk; (S.swiss.pend ??= []).push({ a: Math.round(chunk * 0.98), day: S.day + 7 }); out += chunk }
+      return { sattInn: dep, tattUt: out, bal: S.swiss.bal, paaVei: (S.swiss.pend || []).reduce((x, p) => x + p.a, 0), haand: Math.round(S.money) };
+    } catch (e) { return 'feil: ' + e }
+  }, Number(process.env.LG_TRIBUTE_KEEP || 1e7), 250000, Number(process.env.LG_BANK_PAY || 1e9));
+  say('BANK', reason, r);
+  return r;
+};
+const KEEP = Number(process.env.LG_TRIBUTE_KEEP || 1e7);     // behold på hånden (arbeidskapital til jobben — 6,6 mill nådde salgstaket)
+
 // ---- tribute: (1) store pakker til respekt-taket — respekt per betaling vokser logaritmisk,
 // så store pakker gir mest KASSE-PENGER under taket på 3000/dag. (2) ETTER taket fortsetter
-// vi å betale: penger lander i kassa uten respekt (verifisert live: ok:true, resp:0), så hele
-// formuen over arbeidskapitalen tømmes hver natt. Resp/money leses fra API/spill (språkuavhengig).
+// vi å betale: penger lander i kassa uten respekt (verifisert live: ok:true, resp:0), til
+// dagens figur-grense (tcap, ca. 100+ mill/dag, PZUD stoppet ved ~40–50) nekter flere.
+// (3) Resten settes i banken og hentes ut 1 mrd om gangen når den har det.
 if (STEPS.has('tribute')) {
   await globalThis.closeAll();
   await page.evaluate(() => { gjengDialog('k'); return 0 });
   await page.waitForSelector('#slip #gTGo', { timeout: 20000 });
-  const KEEP = Number(process.env.LG_TRIBUTE_KEEP || 2e6);   // behold på hånden (arbeidskapital til jobben)
   const CHUNK = Number(process.env.LG_TRIBUTE_CHUNK || 1e7); // pakke-størrelse i respekt-fasen
   const REST = Number(process.env.LG_TRIBUTE_REST || 1e8);   // pakke-størrelse etter taket (tømming)
   let paid = 0, n = 0, prev = G.respToday;
@@ -238,6 +259,7 @@ if (STEPS.has('tribute')) {
   await globalThis.closeAll();
   G = await gang();
   say('TRIBUTE DONE', { respToday: G.respToday, respCap: G.respCap, paid, payments: n });
+  await bankPhase('etter-tributt');
   stWrite();
 }
 
