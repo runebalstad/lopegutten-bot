@@ -383,4 +383,5 @@ gang.mjs setter nå localStorage gudfaren.lang = «no» og reloader før bot.js 
 398 799 → 43,8 mill. gFlush() i spillet submitter GQ til contrib hvert 60. sekund.
 * NB: når handelen først fungerer går dagene fort. Figuren krysser år 2000 hvis
 saveI-slottet ikke er tatt (impSaved()-vakta i jobb-steppen slipper den gjennom) og
-blir imp:true. Vil vi holde gjengkortene under år 2000 må vakta strammes (ikke avgjort).
+blir imp:true. Det er normalt — RLD8 har vært imp:true lenge (dag 6344, rank 5) og
+lever fint som gjengkort. Vakta hindrer bare en dobbel gren når saveI allerede finnes.
