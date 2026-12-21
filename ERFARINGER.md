@@ -316,3 +316,71 @@ BOY 3,9 bn). FRP vokser fort (~14 mrd på få timer) — top opp ved behov; capp
 så alle 12 medlemmene kan legge inn hver dag.
 * Tributt gir 0 respekt. Gjenglistene nullstilles også 1. des — tidlig tributt (1–2 mrd) sikrer
 desember-#1. Kan gjøres sammen med tonedown-scriptet etter midnatt.
+
+────────────────────────
+
+### Desember 2026: Onkel-Akan til 1. plass på åtte lister (21. des) ##
+
+* Nåværende stilling: 600 (makt 29 995), 602 (gfd 60), berømmelse, 604 month/ranks (ØBB),
+605 Spania (pf 900 mill), Stavanger (val 42 mrd, «Akan-feltet», done 1), 606 (lv 7,
+sp 9 982 729 438 633 108) — alle 1. plass.
+* Desember-raden (600/602) var bundet til save-slot-gid-en yspfd0n46ssmx99uxjx — ikke
+saveI sin 8ks5a2zt26mwkqbfum. Med 8ks5 kom ok:true men ingen endring; med yspfd tok
+raden imot både makt og lavere gfd. Bindings-gid-en står nå på yspfd.
+* submit.php har tak på makt: 30 050 og 30 500 → err «range», 29 995 ok. Chauk lå på
+29 989, så 1. plass ble vunnet med 6 poeng. gfd 50 → «range» (gulvet), 60 ok.
+* «slow» = trottle på submit.php (flere submitter etter hverandre), ikke ugyldig verdi.
+Vent ~20–25 s mellom kallene.
+* gfniva (606): «implausible» når sp ligger langt over toppen (1,24e16 avvist, 9,98e15
+godtatt rett over Jules 9,93e15). lv 8 kom ikke gjennom; lv 7 med høyest sp holder
+(feltet sorterer lv, så sp).
+* krsliste: days 2 → «implausible» — 3 dager er gulvet. Med days 3 havner man etter de
+som sendte 3 dager først (vi på 6. plass). Raskest-lista kan ikke tas i desember.
+* rekord rk5: alt fra 85,8 til 600 mill avvist «implausible» uansett g og stykkpris
+(Rågert 85 778 208 står). Ukjent vektfaktor — ikke brukbar denne måneden.
+* 603 «Ukas beste» registrerte ingen gevinst etter makt-hoppet 23 321 → 29 995 (hverken
+end:2000-stil eller forsøk på live-stil; live-stil med st=now−1t ga «range»). Med raden
+på ~30 000-taket er maks ukesgevinst resten av desember +5 — Rulla (+5 445) kan ikke
+slås inneværende uke/måned.
+* 604 Rikeste gjeng (FRP 118 mrd kasse) går bare på ekte tribute-penger innen dags-tak —
+ikke nåbar via submit.
+
+────────────────────────
+
+### Onkel-Akan: alle prestasjoner låst opp 261/261 (21. des) ##
+
+* Prestasjoner ligger profil-globalt i localStorage `gudfaren.ach` (map id → tidsstempel),
+ikke per save-slot. `achStore=()=>store.get('ach',{})`, dialogen teller
+`ACH.filter(a=>got[a.id]).length + ' / ' + ACH.length`.
+* `ACH`-lista er dynamisk: 227–235 id-er ved kald menying, **261** først når et lagret
+spill er startet (`resumeGame()`) — bydel/KTS/Spania/Stavanger/kasino/villa/Familien-
+modulene pusher sine prestasjoner da. Teller man opp «alle» må altså spillet være i gang.
+* Spillet har eget dev-panel med «Lås opp alle prestasjoner» (`achAll()`): setter alle
+id-er i ach-storet **og** patcher aktivt spill (alle bydeler, rankIdx 5, godfather=true).
+Trygg variant uten å røre lagret spill: bare `ACH.forEach(a=>g[a.id]=Date.now());
+store.set('ach',g)` med spillet i gang.
+* `achCheck()` kan bare legge til flagg, aldri fjerne — manuelt satte flagg blir sittende.
+* Låst opp 21.12: 240/261 → 261/261 på onkel-profilen (`~/.local/share/lopegutten-bot/
+chrome`). Ingen ny figur i slekta var nødvendig. Store ryddet til akkurat de 261 ekte
+id-ene (søppelnøkler fra statisk analyse fjernet).
+
+────────────────────────
+
+### K-Town (Kristiansand) og engelsk språk stoppet ukas gjengjobb (21. des) ##
+
+* Desember-oppløringen la til Kristiansand: #aSell/#aBuy i K-Town åpner Markens gate
+(10 % kollekt til Roy til gjengen er slått, ukentlige kjøps-tak) og Havna (ferja,
+Toller Tønnessen 115k). Boten hadde ingen håndtering → evig «sell»-løkke, ingen dager
+gikk, myToday 0 på alle kort i over en uke (prog lå fast på 398 799).
+* I K-Town blir «lay low»-knappen til «🚗 GO HOME» (#layLowBtn.ktshome → ktsHomeAsk;
+primary-knappen = reis hjem). mainAction i bot.js reiser nå hjem først, og run() lukker
+K-Town-handelsscener (.ktswant/#ktsBuy) i stedet for å spinne på dem.
+* Kort-profilene (headless chromium) hadde fått ENGELSK grensesnitt (spillet faller
+tilbake til engelsk når nettleser-lokalet ikke er norsk), og alle tekst-mønstrene i
+lagene er norske (/SELG I NORGE/, /KJØP I / …). Ingen kjøps-/salgsdialog passerte.
+gang.mjs setter nå localStorage gudfaren.lang = «no» og reloader før bot.js lastes.
+* Etter fiksene: ett kort solgte 43,3 mill på 5 min (tak 55,5 mill/døgn), prog
+398 799 → 43,8 mill. gFlush() i spillet submitter GQ til contrib hvert 60. sekund.
+* NB: når handelen først fungerer går dagene fort. Figuren krysser år 2000 hvis
+saveI-slottet ikke er tatt (impSaved()-vakta i jobb-steppen slipper den gjennom) og
+blir imp:true. Vil vi holde gjengkortene under år 2000 må vakta strammes (ikke avgjort).

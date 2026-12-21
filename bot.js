@@ -175,6 +175,14 @@ async function autoInvest() {
 }
 async function mainAction() {
   const gi = await gameInfo();
+  // Kristiansand (des. 2026): #aBuy/#aSell åpner K-Town-scener boten ikke kan kjøre — reis hjem til Oslo først.
+  // «GO HOME»-modalen: «Bli» er ikke-primary, vi vil alltid hjem, så klikk primary (GO HOME) og lukk meldinga.
+  if (!gi.imp && await E(() => !!(S.kts && S.kts.here))) {
+    await E(() => document.querySelector('#layLowBtn')?.click()); await wait(800);
+    await E(() => { const b = [...document.querySelectorAll('#slip footer button, #slip .body button')].find(b => !b.disabled && b.classList.contains('primary')); if (b) b.click() }); await wait(1200);
+    await closeAll();
+    return 'kts-home';
+  }
   if (gi.loan && gi.money > gi.loan * 2.5 + 20000) { await E(() => document.querySelector('#aLoan').click()); await wait(600); const i = await info2(); const b = i && i.btns.find(b => /BETAL TILBAKE/i.test(b.t) && !b.dis); if (b) { await clickIdx(b.i); return 'repaid' } await closeAll(); }
   const inv = await autoInvest(); if (inv) return inv;
   if (gi.rank >= 5 && !gi.imp && globalThis.COAST !== false) {
@@ -312,6 +320,8 @@ globalThis.run = async (maxSteps, stop) => {
       if (/KJØP I /i.test(inf.title) && await E(() => !!document.querySelector('#buyOk'))) { out.push(await buyDialogAct()); await wait(400); continue }
       if (/HVEM BÆRER/i.test(inf.title)) { out.push(await muleAct()); await wait(300); continue }
       if (/SELG I NORGE/i.test(inf.title) && await E(() => !!document.querySelector('#sellOk'))) { out.push(await sellAct()); await wait(400); continue }
+      // K-Town-handelsscener (Markens/Havna, des. 2026): boten kjører dem ikke — lukk, ellers spinner løkka
+      if (/ktsslip/.test(inf.cls) && await E(() => !!document.querySelector('#slip .ktswant, #slip #ktsBuy'))) { await E(() => { const x = document.querySelector('#slip .slipx') || [...document.querySelectorAll('#slip .sbtn')].find(b => /CLOSE|LUKK/i.test(b.innerText)); if (x) x.click() }); out.push('kts-close'); await wait(400); continue }
       let h = await handle(inf);
       if (h === 'decide') { if (same.n < 15 && inf.btns.length && inf.btns.every(b => b.dis)) { await wait(800); continue } h = await fallback(inf); if (!h) { if (same.n > 40) return { stop: 'decide', inf, out }; await wait(500); continue } LOG.push([inf.title.slice(0, 60), h]) }
       if (h) out.push(h);

@@ -32,6 +32,12 @@ await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduc
 await page.goto('https://lopegutten.com/', { waitUntil: 'domcontentloaded', timeout: 120000 });
 await page.waitForFunction(() => typeof restoreDialog === 'function' && typeof store !== 'undefined' && typeof gPost === 'function' && typeof skyPull === 'function', { timeout: 120000 });
 
+// Kort-profilene får engelsk grensesnitt (headless/locale), men alle tekst-mønstrene i lagene er norske.
+// Tving «no» i localStorage og boot spillet på nytt, ellers passerer ingen kjøp-/salgsdialoger.
+await page.evaluate(() => { try { localStorage.setItem('gudfaren.lang', JSON.stringify('no')) } catch (_) {} });
+await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
+await page.waitForFunction(() => typeof restoreDialog === 'function' && typeof store !== 'undefined' && typeof gPost === 'function' && typeof skyPull === 'function', { timeout: 120000 });
+
 // ---- player card ----
 if (await page.evaluate(() => store.get('cardCode', '')) !== CODE) {
   await page.evaluate(code => { restoreDialog(code); return 0 }, CODE);
