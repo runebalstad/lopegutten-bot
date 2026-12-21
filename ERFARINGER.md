@@ -463,3 +463,13 @@ med en gang. Eierens egen figur står med kr 0 i jobben; det er de 11 kortene so
   salgstaket 55,5 mill i jobbstegets handel).
 * Verifisert: PZUD 124,3 mill i bank (bal persisterer i saveI via sky-push), ALSK tømt
   25,6 mill til kassa og resp 166→3000 i samme kjøring.
+
+* **Casino-kassa er enveiskjør** (eieren bekreftet 21. des.): penger som pumpes inn i et
+  kasino kommer ALDRI ut igjen til figur eller gjengkassa — de teller bare til turn30-
+  rangeringen i Byens kasinoer. Kasino-pumping bygger altså kasino-listen, ikke formuen.
+* **Kontinuerlig drift**: `gjeng-dag.timer` kjører handelsrunde (fight,job, begge økter,
+  LG_PAR=22) hvert 30. min — bot.js-ruten kjøper billig i utlandet og selger i Norge
+  (margin ~50 %: 6,6 → 30,7 mill på 43 mill omsetning målt), og marginen er NYE penger.
+  `gjengjobb.timer` 00:05 tømmer figurene: tributt til respekt-tak og tcap, resten i banken.
+  gang-natt.sh VENTER nå (inntil 30 min) på pågående runder i stedet for å hoppe over
+  nattømmingen.

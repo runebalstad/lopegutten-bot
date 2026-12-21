@@ -12,7 +12,13 @@ mkdir -p "$L"; chmod 700 "$L"
 find "$L" -name 'gang-*.log' -mtime +14 -delete 2>/dev/null
 
 if [ -e "$K/kasse/STOP-gjeng" ]; then echo "$(date -Is) STOP-gjeng finnes — avslutter"; exit 0; fi
-if pgrep -f 'gang[-]all.mjs' >/dev/null 2>&1; then echo "$(date -Is) gjengjobb kjører allerede — avslutter"; exit 0; fi
+# vent på en ev. dagsrunde (inntil 30 min) — nattrunden (tributt-tømming) må aldri hoppes over
+for i in $(seq 1 60); do
+  pgrep -f 'gang[-]all.mjs' >/dev/null 2>&1 || break
+  [ "$i" = 1 ] && echo "$(date -Is) venter på pågående runde …"
+  sleep 30
+done
+if pgrep -f 'gang[-]all.mjs' >/dev/null 2>&1; then echo "$(date -Is) rundene legger aldri av — avslutter"; exit 1; fi
 if ! node --check "$K/gang.mjs" 2>/tmp/gn-chk || ! node --check "$K/gang-all.mjs" 2>>/tmp/gn-chk; then
   echo "$(date -Is) node --check feilet:"; cat /tmp/gn-chk; exit 1
 fi
