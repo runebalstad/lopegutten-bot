@@ -4,7 +4,7 @@
 import puppeteer from 'puppeteer-core';
 import { readFileSync } from 'node:fs';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const D = '/home/rune/.local/share/lopegutten-bot/';
+const D = '/home/ai/.local/share/lopegutten-bot/';
 const FILE = process.env.LG_CARDS || `${process.env.HOME}/.config/lopegutten-bot/cards.txt`;
 const cards = readFileSync(FILE, 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => { const p = l.split(/\s+/); return [p[0], p.slice(1).join(' ') || p[0]] });
 for (const [code, navn] of cards) {

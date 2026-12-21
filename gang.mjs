@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const CODE = (process.env.LG_CARD || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 if (!CODE) throw new Error('LG_CARD is empty');
-const PROFILE = process.env.LG_PROFILE || `/home/rune/.local/share/lopegutten-bot/card-${CODE}`;
+const PROFILE = process.env.LG_PROFILE || `/home/ai/.local/share/lopegutten-bot/card-${CODE}`;
 const STEPS = new Set((process.argv[2] || 'tribute,fight,job').split(','));
 // Respect per payment ≈ 396 + 300·log10(kr / 1 mill.); respect per krone peaks near kr 130 000.
 const CHUNK = Number(process.argv[3] || 130000);

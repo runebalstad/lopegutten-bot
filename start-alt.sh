@@ -1,6 +1,6 @@
 #!/bin/bash
-# Starter ALT etter reboot — én kommando: bash /home/rune/lopegutten-bot/start-alt.sh
-D=/home/rune/.local/share/lopegutten-bot
+# Starter ALT etter reboot — én kommando: bash /home/ai/lopegutten-bot/start-alt.sh
+D=/home/ai/.local/share/lopegutten-bot
 mkdir -p /tmp/lg
 echo "=== start-alt $(date '+%F %T')"
 # 1) Kuppkongen-kjeden (10 forsøk: ran/nynazi/Hele Oslo)

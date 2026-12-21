@@ -1,6 +1,6 @@
 #!/bin/bash
 # status.sh — ett blikk over alt som kjører (lopegutten). Live: watch -n 60 ~/lopegutten/status.sh
-B=/home/rune/.local/share/lopegutten-bot
+B=/home/ai/.local/share/lopegutten-bot
 L=$B/logs
 S=$B/gudfar/makt-speedrun.log
 A=$(ls -t $B/onkel/attempts-makt-*.jsonl 2>/dev/null | head -1)

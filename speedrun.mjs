@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const PROFILE = process.env.LG_PROFILE || '/home/rune/.local/share/lopegutten-bot/chrome';
+const PROFILE = process.env.LG_PROFILE || '/home/ai/.local/share/lopegutten-bot/chrome';
 const FAM = process.env.LG_FAM || 'Kodesen';
 const PREFIX = process.env.LG_PREFIX || 'SPURT';
 const STAMP = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');

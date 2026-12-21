@@ -1,6 +1,6 @@
 #!/bin/bash
 # Nullstiller all drift: én plan-tveita, én spion-kjede, én imperiet-grind
-D=/home/rune/.local/share/lopegutten-bot
+D=/home/ai/.local/share/lopegutten-bot
 # 1) stopp alt (bots + chromium + plan-forekomster)
 ps -eo pid,cmd | grep -E "node (ukens49|kts|makt|onkel|speedrun|imperiet-grind|ach-run|scout)" | grep -v grep | awk '{print $1}' | xargs -r kill -9
 sleep 1
@@ -12,7 +12,7 @@ ps -eo pid,cmd | grep "kjede-scout.sh" | grep -v grep | awk '{print $1}' | xargs
 sleep 1
 rm -f $D/*/Singleton* /tmp/lg/*.log 2>/dev/null
 # 2) start: imperiet-grind
-cd /home/rune/lopegutten-bot
+cd /home/ai/lopegutten-bot
 setsid nohup env LG_PROFILE=$D/card-onkel LG_CARD=X3XS5BBD2TFU node imperiet-grind.mjs 600 > $D/logs/imp-grind.log 2>&1 < /dev/null &
 sleep 3
 # 3) start: plan-tveita (én instans)

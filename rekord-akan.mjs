@@ -9,14 +9,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const PROFILE = process.env.LG_PROFILE || '/home/rune/.local/share/lopegutten-bot/chrome';
+const PROFILE = process.env.LG_PROFILE || '/home/ai/.local/share/lopegutten-bot/chrome';
 const CARD4 = '6YEG'; // Onkel-Akan
 const MODE = process.argv[2] || 'plan';
 const MINUTES = Number(process.argv[3] || 240);
 const REC = Number(process.env.LG_REC || 72579319); // rekorden som skal slås
 
 
-const LOGD = '/home/rune/.local/share/lopegutten-bot/onkel'; mkdirSync(LOGD, { recursive: true });
+const LOGD = '/home/ai/.local/share/lopegutten-bot/onkel'; mkdirSync(LOGD, { recursive: true });
 const LOGF = `${LOGD}/rekord.log`;
 const say = (...a) => { const l = new Date().toISOString().slice(11, 19) + ' ' + a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' '); process.stdout.write(l + '\n'); appendFileSync(LOGF, l + '\n') };
 console.log = say;
