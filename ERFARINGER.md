@@ -406,3 +406,6 @@ under /home/rune var åpen). Å velge i dialogen ville forkastet den ene siden.
 (~180 MB hver), 15,6 GB totalt. gang-natt.sh kjører nå LG_PAR=11 som standard.
 * Etterspill: vil eieren spille ett kort selv mens nattrunden går, må det kortet kunne
 hoppes over — per-kort-skip finnes ikke ennå (kasse/STOP-gjeng stopper alt).
+* Timeren heter nå `gjengjobb.timer` (var lg-gang), fyrer kl 00:05 norsk tid med LG_PAR=11 —
+takene (respekt 3000, salgstak 55,5 mill) nullstilles ved midnatt, så runden tar den nye dagen
+med en gang. Eierens egen figur står med kr 0 i jobben; det er de 11 kortene som bidrar.
