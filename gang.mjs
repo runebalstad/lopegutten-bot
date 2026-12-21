@@ -198,20 +198,23 @@ if (STEPS.has('prot')) {
   say('PROT', { before, after: await prot(), money: await cash(), rounds, buys });
 }
 
-// ---- tribute: store pakker til respekt-taket. Respekt per betaling vokser logaritmisk
-// med beløpet, så store pakker gir mest KASSE-PENGER under taket på 3000/dag.
-// Resp leses fra gjeng-API-et etter hver betaling (språkuavhengig).
-if (STEPS.has('tribute') && G.respToday < G.respCap) {
+// ---- tribute: (1) store pakker til respekt-taket — respekt per betaling vokser logaritmisk,
+// så store pakker gir mest KASSE-PENGER under taket på 3000/dag. (2) ETTER taket fortsetter
+// vi å betale: penger lander i kassa uten respekt (verifisert live: ok:true, resp:0), så hele
+// formuen over arbeidskapitalen tømmes hver natt. Resp/money leses fra API/spill (språkuavhengig).
+if (STEPS.has('tribute')) {
   await globalThis.closeAll();
   await page.evaluate(() => { gjengDialog('k'); return 0 });
   await page.waitForSelector('#slip #gTGo', { timeout: 20000 });
   const KEEP = Number(process.env.LG_TRIBUTE_KEEP || 2e6);   // behold på hånden (arbeidskapital til jobben)
-  const CHUNK = Number(process.env.LG_TRIBUTE_CHUNK || 1e7); // stor pakke = mest penger i kassa
-  let paid = 0, n = 0, prev = G.respToday, stuck = 0;
-  while (G.respToday < G.respCap && n < 60) {
+  const CHUNK = Number(process.env.LG_TRIBUTE_CHUNK || 1e7); // pakke-størrelse i respekt-fasen
+  const REST = Number(process.env.LG_TRIBUTE_REST || 1e8);   // pakke-størrelse etter taket (tømming)
+  let paid = 0, n = 0, prev = G.respToday;
+  while (n < 120) {
     const money = (await game()).money;
-    const amt = Math.min(CHUNK, money - KEEP);
-    if (amt < 1000) { say('TRIBUTE: low money', money); break }
+    const amt = Math.min(G.respToday < G.respCap ? CHUNK : REST, money - KEEP);
+    if (amt < 1000) { say('TRIBUTE: tømt ned til arbeidskapitalen', money); break }
+    const before = money;
     const msg = await page.evaluate(async a => {
       const ta = document.querySelector('#gTA'), go = document.querySelector('#gTGo'), m = document.querySelector('#gTM');
       if (!ta || !go) return 'noform';
@@ -220,15 +223,17 @@ if (STEPS.has('tribute') && G.respToday < G.respCap) {
       return m.textContent;
     }, amt);
     n++;
-    if (/noform/.test(msg) || !(await page.$('#slip #gTGo'))) { say('TRIBUTE STOP', String(msg).slice(0, 80)); break }
+    const after = (await game()).money;
+    if (/noform/.test(msg) || !(await page.$('#slip #gTGo')) || after >= before - amt / 2) {
+      // betalingen gikk ikke gjennom (tcap/refusjon/figur tom) — stopp og unngå løkke
+      say('TRIBUTE STOP', String(msg).slice(0, 60), { foer: before, etter: after });
+      break;
+    }
     G = await gang();
     const got = G.respToday - prev;
     prev = G.respToday;
     paid += amt;
-    say(`tribute #${n} kr ${amt} -> ${got} resp (today ${G.respToday}/${G.respCap})`);
-    if (got <= 0 && ++stuck >= 2) { say('TRIBUTE: no resp gain (cap?)'); break }
-    if (got <= 0) continue;
-    stuck = 0;
+    say(`tribute #${n} kr ${amt} -> ${got} resp (today ${G.respToday}/${G.respCap}, hånd ${after})`);
   }
   await globalThis.closeAll();
   G = await gang();

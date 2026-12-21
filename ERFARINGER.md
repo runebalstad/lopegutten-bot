@@ -434,3 +434,13 @@ med en gang. Eierens egen figur står med kr 0 i jobben; det er de 11 kortene so
   Resultat 21. des.: ~355 mill i kassa på én dag (gamle løkke: 130k × 1 betaling).
 * 22 samtidige chromium-økter går fint på 8 kjerner/16 GB (last ~4, +2 GB RAM, ingen «slow»-
   tregning fra serveren). Ett strø-PAGEERR (null classList) stoppet ingenting.
+
+* **Tributt etter respekt-taket gir fortsatt kasse-penger** (verifisert live 21. des.:
+  `gPost('tribute',{amount})` svarer `{ok:true,resp:0}` og kassa øker — 'tcap'-feilen kom vi
+  aldri i nærheten av ved 10–100 mill-pakker). Tributt-steget tømmer derfor HELE formuen hver
+  natt: først 10 mill-pakker til respekt 3000, deretter 100 mill-pakker
+  (LG_TRIBUTE_REST) til bare arbeidskapitalen igjen (LG_TRIBUTE_KEEP, default 2 mill).
+  RLD8-test: 301 mill på 4 betalinger, stoppet nøyaktig på 2 mill.
+  *Avveining:* tømte kort har lite handelskapital, så ukas gjengjobb (salgstak 55,5 mill/dag
+  per kort) blir travere å nå — vil en ha både full jobb og tømming, sett
+  LG_TRIBUTE_KEEP≈60 mill så turnoveren rekker taket.
