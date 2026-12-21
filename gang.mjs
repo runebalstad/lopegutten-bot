@@ -64,11 +64,12 @@ globalThis.LATE_TRADE = true;
 // Short trips near the end of 1999, so a sale lands before the year-2000 window when possible.
 const baseRoute = globalThis.route;
 globalThis.route = gi => (!gi.imp && gi.day >= 3560 ? (gi.flire === 'se' ? 'pl' : 'se') : baseRoute(gi));
-// Year-2000 window: continue in Imperiet when this card's Imperiet slot is empty, so the card
-// keeps a running game for tribute and job sales. An occupied slot is never overwritten.
+// Year-2000 window: always continue in Imperiet, so the card keeps a running game for
+// tribute and job sales. A new figure in the slekt on gang cards is fine (eierens valg);
+// saveI blir stående, den normale lagringen blir den nye imp-spillingen.
 const baseHandle = globalThis.handle;
 globalThis.handle = async inf => {
-  if (/y2kslip/.test(inf.cls) && await page.evaluate(() => !impSaved())) {
+  if (/y2kslip/.test(inf.cls)) {
     const b = inf.btns.find(b => b.primary && !b.dis);
     if (b) { await globalThis.clickIdx(b.i); say('Y2K -> Imperiet'); return 'y2k-imp' }
   }
@@ -311,8 +312,6 @@ if (STEPS.has('job') && G.job && !G.job.done && G.job.myToday < G.job.perDay) {
   const queued = () => page.evaluate(k => k === 'fight' ? GQ.fight : k === 'good' ? 0 : GQ.sale, G.job.kind);
   let sold = 0;
   while (Date.now() < stopAt) {
-    const g = await game();
-    if (!g.imp && g.day >= 3645 && await page.evaluate(() => !!impSaved())) { say('JOB: Imperiet slot taken, stop before year 2000 at day', g.day); break }
     const r = await globalThis.run(40, async () => (await queued()) + sold >= need);
     const q = await queued();
     if (q > 0) { await page.evaluate(() => gFlush()); sold += q }

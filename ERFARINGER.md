@@ -385,3 +385,7 @@ gang.mjs setter nå localStorage gudfaren.lang = «no» og reloader før bot.js 
 saveI-slottet ikke er tatt (impSaved()-vakta i jobb-steppen slipper den gjennom) og
 blir imp:true. Det er normalt — RLD8 har vært imp:true lenge (dag 6344, rank 5) og
 lever fint som gjengkort. Vakta hindrer bare en dobbel gren når saveI allerede finnes.
+* Eiers regel (21. des): på gjengkortene er det fullt mulig å opprette ny figur i slekta.
+gang.mjs velger nå alltid Imperiet i år-2000-vinduet (også når saveI er opptatt), og
+impSaved()-vakta i jobb-steppen er fjernet — kort ved dag 3645+ (LSZH) selger videre.
+Den normale lagringen blir imp-spillingen; gamle saveI blir stående uresumert.
