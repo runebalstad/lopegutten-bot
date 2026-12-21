@@ -337,7 +337,7 @@ async function skDialog(inf) {
     const s = document.querySelector('#slip'), txt = (s?.innerText || '').slice(0, 1600);
     const late = !!(S && typeof dayOf === 'function' && S.day >= dayOf(1999, 6, 1));
     const bg = !!(typeof bgHere === 'function' && bgHere()) || /BERGEN|Sløyer|Buekorps|Sludd|Tørrfisk|Losegjeng|Hansa|Nygård|Åsane|Sandviken|Nordnes|Bryggen/i.test(txt);
-    const nazi = /nynazist|neo-nazi|bomberjakk/i.test(txt);
+    const nazi = /nynazist|neo-nazi|bombe?r?jakk|byggde Norge/i.test(txt);
     const swe = /Kronprins|Svensk|Stockholm|lagom/i.test(txt);
     const naziDone = !!(S && (S.naziDone || S.nzWin));
     const fz = [...s.querySelectorAll('.fzc[data-fz]')].filter(b => !b.disabled && !b.classList.contains('off')).map(b => b.dataset.fz);
