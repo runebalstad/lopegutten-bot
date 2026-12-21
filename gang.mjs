@@ -13,8 +13,8 @@ const CODE = (process.env.LG_CARD || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 if (!CODE) throw new Error('LG_CARD is empty');
 const PROFILE = process.env.LG_PROFILE || `/home/ai/.local/share/lopegutten-bot/card-${CODE}`;
 const STEPS = new Set((process.argv[2] || 'tribute,fight,job').split(','));
-// Respect per payment ≈ 396 + 300·log10(kr / 1 mill.); respect per krone peaks near kr 130 000.
-const CHUNK = Number(process.argv[3] || 130000);
+// Respect per payment ≈ vokser logaritmisk med beløpet; store pakker gir mest penger i kassa.
+// Beløp/pakke styres via LG_TRIBUTE_CHUNK (default 10 mill), behold på hånden via LG_TRIBUTE_KEEP.
 const JOB_MINUTES = Number(process.env.LG_JOB_MIN || 20);
 const tag = CODE.slice(0, 4);
 const say = (...a) => process.stdout.write(`[${tag}] ` + a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
@@ -26,6 +26,14 @@ const browser = await puppeteer.launch({
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
 });
 const page = (await browser.pages())[0] || await browser.newPage();
+
+// Kræsj-nett: prøv å tømme ventende sky-lagring før vi dør (ellers gaffeler lagringen)
+const crashFlush = () => {
+  try { page.evaluate(async () => { try { if (typeof S !== 'undefined' && S && !S.over) saveGame(); for (const s of ['save', 'saveW', 'saveI']) if (store.get('skyDirty', {})[s]) await skyPush(s) } catch (_) {} }).catch(() => {}) } catch (_) {}
+  setTimeout(() => process.exit(9), 6000);
+};
+process.on('uncaughtException', e => { say('CRASH', String(e && e.message || e).slice(0, 150)); crashFlush() });
+process.on('unhandledRejection', e => { say('REJECT', String(e && e.message || e).slice(0, 150)); crashFlush() });
 page.setDefaultTimeout(60000);
 page.on('pageerror', err => say('PAGEERR', String(err).slice(0, 200)));
 await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
@@ -190,17 +198,20 @@ if (STEPS.has('prot')) {
   say('PROT', { before, after: await prot(), money: await cash(), rounds, buys });
 }
 
-// ---- tribute: many small payments, last one sized to land on the cap ----
+// ---- tribute: store pakker til respekt-taket. Respekt per betaling vokser logaritmisk
+// med beløpet, så store pakker gir mest KASSE-PENGER under taket på 3000/dag.
+// Resp leses fra gjeng-API-et etter hver betaling (språkuavhengig).
 if (STEPS.has('tribute') && G.respToday < G.respCap) {
   await globalThis.closeAll();
   await page.evaluate(() => { gjengDialog('k'); return 0 });
   await page.waitForSelector('#slip #gTGo', { timeout: 20000 });
-  let left = G.respCap - G.respToday, paid = 0, n = 0;
-  while (left > 0 && n < 80) {
+  const KEEP = Number(process.env.LG_TRIBUTE_KEEP || 2e6);   // behold på hånden (arbeidskapital til jobben)
+  const CHUNK = Number(process.env.LG_TRIBUTE_CHUNK || 1e7); // stor pakke = mest penger i kassa
+  let paid = 0, n = 0, prev = G.respToday, stuck = 0;
+  while (G.respToday < G.respCap && n < 60) {
     const money = (await game()).money;
-    const fill = Math.ceil(1e6 * 10 ** ((left - 396) / 300) * 1.02);
-    const amt = Math.max(1000, Math.min(left <= 140 ? fill : CHUNK, money - 100000));
-    if (amt < 1000 || money - amt < 100000) { say('TRIBUTE: low money', money); break }
+    const amt = Math.min(CHUNK, money - KEEP);
+    if (amt < 1000) { say('TRIBUTE: low money', money); break }
     const msg = await page.evaluate(async a => {
       const ta = document.querySelector('#gTA'), go = document.querySelector('#gTGo'), m = document.querySelector('#gTM');
       if (!ta || !go) return 'noform';
@@ -209,12 +220,15 @@ if (STEPS.has('tribute') && G.respToday < G.respCap) {
       return m.textContent;
     }, amt);
     n++;
-    const got = /fikk\s+([\d\s\u00a0]+)\s+respekt/i.exec(msg);
-    if (!got) { say('TRIBUTE STOP', msg); break }
-    const r = +got[1].replace(/\D/g, '');
-    paid += amt; left -= r;
-    say(`tribute #${n} kr ${amt} -> ${r} respect (left ${left})`);
-    if (r <= 0) break;
+    if (/noform/.test(msg) || !(await page.$('#slip #gTGo'))) { say('TRIBUTE STOP', String(msg).slice(0, 80)); break }
+    G = await gang();
+    const got = G.respToday - prev;
+    prev = G.respToday;
+    paid += amt;
+    say(`tribute #${n} kr ${amt} -> ${got} resp (today ${G.respToday}/${G.respCap})`);
+    if (got <= 0 && ++stuck >= 2) { say('TRIBUTE: no resp gain (cap?)'); break }
+    if (got <= 0) continue;
+    stuck = 0;
   }
   await globalThis.closeAll();
   G = await gang();

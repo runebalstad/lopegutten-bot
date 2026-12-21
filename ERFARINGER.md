@@ -409,3 +409,28 @@ hoppes over — per-kort-skip finnes ikke ennå (kasse/STOP-gjeng stopper alt).
 * Timeren heter nå `gjengjobb.timer` (var lg-gang), fyrer kl 00:05 norsk tid med LG_PAR=11 —
 takene (respekt 3000, salgstak 55,5 mill) nullstilles ved midnatt, så runden tar den nye dagen
 med en gang. Eierens egen figur står med kr 0 i jobben; det er de 11 kortene som bidrar.
+
+## To økter per kort + pengemaskinen (21. des.)
+
+* Nattrunden kjører nå **LG_BOTH=1 LG_PAR=22**: to sesjoner per kort — `imp`-økt
+  (tribute,fight,job, LG_PREFER_IMP) og `nor`-økt (fight,job). `gang-all.mjs` bootstrapper
+  tvilling-profiler i en sekvensiell forfase og hopper over økter hvis tvillingen aldri ble laget.
+* `twin.mjs` kloner den innloggede kort-profilen og nullstiller `skyDev`, `skyMeta` og
+  `skyDirty` — klonegen blir sin egen enhet. Uten skyDirty-tømming arver klonegen
+  «usynkronisert»-flagg og får falsk «TO SPILL» ved første oppstart.
+* **«To spill, én spiller» mellom bot-økter** skyldes nesten alltid et krasj rett etter en
+  betaling: skyPush er debounet 60 s, dør økten før push, gaffeler lagringen (lokal sann
+  tilstand vs eldre serverkopi). `gang.mjs` har nå kræsj-nett (uncaughtException/
+  unhandledRejection) som tvinger ut dirty-slots før exit.
+* Verktøy for å løse gafler manuelt: `fix-sky.mjs <profil> <slot>` tvinger lokal lagring til
+  skyen med `skyPush(slot, true)` (force — uten force gir conflict-svaret dialog igjen);
+  `adopt-sky.mjs <profil>` klikker «FORTSETT DET FRA PC-EN» for slott økten ikke spiller
+  (å tvinge lokal der kan overskrive imp-tvillingens ekte lagring). `probe-sky.mjs <profil>`
+  viser dialog/dirty/rev-tilstand. Boten selv stopper alltid på dialogen (husregel 4).
+* Tributt-løkka er omskrevet: leser respToday fra gjeng-API-et etter hver betaling
+  (språkuavhengig — den gamle parse-teksen sluttet å virke da kortene gikk på engelsk),
+  og betaler store pakker (LG_TRIBUTE_CHUNK, default 10 mill): respekt per betaling vokser
+  logaritmisk, så store pakker gir mest kasse-penger under taket 3000/dag.
+  Resultat 21. des.: ~355 mill i kassa på én dag (gamle løkke: 130k × 1 betaling).
+* 22 samtidige chromium-økter går fint på 8 kjerner/16 GB (last ~4, +2 GB RAM, ingen «slow»-
+  tregning fra serveren). Ett strø-PAGEERR (null classList) stoppet ingenting.
