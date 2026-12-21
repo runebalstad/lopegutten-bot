@@ -291,8 +291,9 @@ function pageMain(SRC) {
         </div>
         <div class="pane" data-t="topp" hidden>
           <div class="listere"></div>
+          <div class="gidlinje lhead"></div>
           <div class="row"><input class="smakt" inputmode="numeric" placeholder="makt"><input class="sgfd" inputmode="numeric" placeholder="gfd"><button class="ssend" style="flex:0 0 52px">▲ Send</button></div>
-          <div class="hint">Listene hentes ved utklapp (60 s mellomlager). Send godtar bare forbedringer: høyere makt, lavere gfd. Verdiene fylles ut levende; gfd bindes til dette spillets gid.</div>
+          <div class="hint">Listene hentes ved utklapp (60 s mellomlager). Send godtar bare forbedringer: høyere makt, lavere gfd. Verdiene fylles ut levende; gfd bindes til dette spillets gid. 603 «Ukas beste» telles av serveren fra vanlige makt-submits.</div>
         </div>
         <div class="row"><button class="stop">■ STOPP</button></div>
         <div class="lg"></div>
@@ -712,56 +713,149 @@ function pageMain(SRC) {
     }
 
 
-    // ---- topplister-fanen: Tekst-TV-listene (600 makt, 602 gfd, berømmelse, 603 uka, 604 gjengene) ----
+    // ---- topplister-fanen: alle Tekst-TV-listene (600–606, berømmelse, hall, Spania/KRS/Stavanger, Rekordsalg) ----
     function toppUi() {
       const lBox = q('.listere'); if (!lBox) return;
       const HS = (typeof HS_API !== 'undefined' && HS_API) ? HS_API : '/api';
       const kr = n => n >= 1e12 ? (n / 1e12).toFixed(1) + ' bn' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' mrd' : n >= 1e6 ? (n / 1e6).toFixed(0) + ' mill' : String(n);
       const pid = () => typeof hsPid === 'function' ? hsPid() : '';
-      const api = async (path, body) => fetch(HS + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
-      const LISTER = [
-        { id: '600', navn: '600 Makt', url: '/top.php?pid=P', v: 'makt', fmt: kr },
-        { id: '602', navn: '602 Raskeste gudfar', url: '/fast.php?pid=P', v: 'gfd', fmt: v => 'dag ' + v },
-        { id: 'fame', navn: 'Berømmelse (all time)', url: '/fame.php?pid=P', v: 'pts', fmt: kr },
-        { id: '603', navn: '603 Ukens Oslo', url: '/uke.php?pid=P', v: 'makt', fmt: kr },
-        { id: 'm604', navn: '604 Månedens gjenger', gjeng: 'month', v: 'v', fmt: kr },
-        { id: 'r604', navn: '604 Rikeste gjeng', gjeng: 'rich', v: 'v', fmt: kr },
-        { id: 'k604', navn: '604 Gjengranger', gjeng: 'ranks', v: 'v', fmt: kr }
-      ];
-      const lCache = {}; let g604 = null;
-      const hent604 = () => {
-        if (g604 && Date.now() - g604.t < 60000) return Promise.resolve(g604.d);
-        return api('/gjeng.php', { a: 'lists', pid: pid(), key: typeof hsKey === 'function' ? hsKey() : '', pname: typeof hsName === 'function' ? hsName() : '' }).then(d => { if (!d || !d.ok) throw new Error('gjeng-lister nei'); g604 = { t: Date.now(), d }; return d });
+      const key = () => typeof hsKey === 'function' ? hsKey() : '';
+      const navn = () => typeof hsName === 'function' ? hsName() : '';
+      const api = async (path, body) => {
+        const r = await fetch(HS + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        const t = await r.text();
+        try { return JSON.parse(t) } catch (_) { return { ok: false, err: 'HTTP ' + r.status } }
       };
-      const hentListe = l => l.gjeng ? hent604() : fetch(HS + l.url.replace('P', encodeURIComponent(pid()))).then(r => r.json());
+      const get = async path => {
+        const r = await fetch(HS + path, { cache: 'no-store' });
+        const t = await r.text();
+        try { return JSON.parse(t) } catch (_) { return { ok: false, err: 'HTTP ' + r.status } }
+      };
+      const iSpill = () => { try { return !!(typeof S !== 'undefined' && S && !S.over) } catch (_) { return false } };
+      const nob = v => (v && typeof v === 'object' && 'no' in v) ? (v.no ?? '') : v;
+      const rangNavn = i => { try { return nob(RANKS[Math.max(0, Math.min(5, i | 0))].name) } catch (_) { return '' } };
+      const ktsNår = t => { try { const d = new Date(t * 1000); return d.toLocaleDateString('nb-NO', { day: '2-digit', month: '2-digit' }) + ' kl. ' + d.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' }) } catch (_) { return '' } };
+      const lesSlot = k => {
+        try {
+          const raw = typeof store !== 'undefined' && store && store.get(k);
+          if (!raw) return null;
+          const s = typeof raw === 'string' ? JSON.parse(raw) : raw; // store.get() gir allerede objekter i dag
+          return s && s.S ? s.S : s;
+        } catch (_) { return null }
+      };
+      const finnGid = () => {
+        for (const k of ['saveI', 'save']) { const s = lesSlot(k); if (s && s.gfDay != null && s.gid) return { gid: s.gid, fra: k } }
+        try { if (typeof S !== 'undefined' && S && S.gid) return { gid: S.gid, fra: 'spill' } } catch (_) {}
+        return { gid: '', fra: '?' };
+      };
+      const gfBad = () => { try { if (typeof gfBadges === 'function' && iSpill()) return gfBadges() | 0 } catch (_) {} return 7 }; // ute av spill: 1|2|4 som før
+      const post = {
+        krs: () => api('/krsliste.php', { a: 'top', pid: pid(), key: key() }),
+        sp: () => api('/spliste.php', { a: 'top', pid: pid(), key: key() }),
+        stv: () => api('/oljebaron.php', { a: 'top', pid: pid(), key: key() }),
+        gfl: () => api('/gfniva.php', { a: 'top', pid: pid(), key: key() }),
+        rk: () => api('/rekord.php', { a: 'top', pid: pid(), rk: iSpill() ? (S.rankIdx | 0) : 1 })
+      };
+      const LISTER = [
+        { id: '600', navn: '600 Norgeslista', url: '/top.php?pid=P', v: 'makt', fmt: kr, ekstra: x => (x.champ ? '★' + (x.champ > 1 ? x.champ : '') + ' ' : '') + (nob(x.rankName) || rangNavn(x.rank)) + (x.god ? ' · gud' : '') },
+        { id: 'fame', navn: 'Berømmelse (all time)', url: '/fame.php?pid=P', v: 'pts', fmt: kr },
+        { id: '601', navn: '601 Gudfedrene (hall)', url: '/hall.php', hall: true },
+        { id: '602', navn: '602 Raskeste gudfar', url: '/fast.php?pid=P', v: 'gfd', fmt: v => 'dag ' + v },
+        { id: '603', navn: '603 Ukas beste / Ukens Oslo', url: '/uke.php?pid=P', uke: true },
+        { id: 'm604', navn: '604 Månedens gjenger', post: 'gjeng', del: d => [['Månedens gjenger', d.month, x => kr(x.v), x => nob(x.rankName) || (x.n != null ? x.n + '/8' : '')]] },
+        { id: 'r604', navn: '604 Rikeste gjeng', post: 'gjeng', del: d => [['Rikeste gjeng', d.rich, x => 'kr ' + kr(x.v), x => nob(x.rankName) || ''], ['Rikeste denne måneden', d.richMonth, x => 'kr ' + kr(x.v), x => '']] },
+        { id: 'k604', navn: '604 Gjengranger', post: 'gjeng', del: d => [['Gjengranger', d.ranks, x => kr(x.v), x => nob(x.rankName) || (x.n != null ? x.n + '/8' : '')]] },
+        { id: 'sp', navn: '605 Spania · hasj', post: 'sp', del: d => [['Mest tjent', d.top, x => kr(x.pf), x => ''], ['Gjengene', (d.gangs || []).map(g => ({ ...g, name: g.name || g.tag })), x => kr(x.pf), x => (x.n != null ? x.n + ' stk' : '')]] },
+        { id: 'krs', navn: '605 Kristiansand', post: 'krs', del: d => [['Raskest', d.fast, x => (x.days | 0) + ' dager', x => ''], ['De 10 første', d.first, x => ktsNår(x.first), x => ''], ['Gjengene', d.gangs, x => (x.n | 0) + ' stk', x => '']] },
+        { id: 'stv', navn: 'Stavanger · Oljebaronene', post: 'stv', del: d => [['Byggene', d.top, x => kr(x.val), x => (x.bn ? x.bn + ' ' : '') + (x.done ? '✔' : '')]] },
+        { id: 'gfl', navn: '606 Gudfedrenes råd', post: 'gfl', del: d => [['★ nivåer', d.rows, x => '★ ' + (x.lv | 0), x => (x.lv >= 4 ? 'Don' : '')]] },
+        { id: 'rk', navn: 'Rekordsalg', post: 'rk', rk: true, del: d => [['Størst', d.rows, x => 'kr ' + kr(x.amt), x => '']] }
+      ];
+      const lCache = {};
+      const hent604 = () => api('/gjeng.php', { a: 'lists', pid: pid(), key: key(), pname: navn() }).then(d => { if (!d || !d.ok) throw new Error('gjeng-lister nei'); return d });
+      const hentListe = l => l.post === 'gjeng' ? hent604() : l.post ? post[l.post]() : get(l.url.replace('P', encodeURIComponent(pid())));
+      const rad = (r, i, f, ekstra) => `<div class="lrow${r.me ? ' me' : ''}"><span>${i + 1}. ${i === 0 ? '♛ ' : ''}${esc(r.name || '?')}${r.tag ? ` <span class="ltag">[${esc(r.tag)}]</span>` : ''}${ekstra ? ` <span class="lhead">${esc(ekstra)}</span>` : ''}</span><span>${esc(f)}</span></div>`;
       function tegnListe(l, det) {
         const body = det.querySelector('.lbody');
         const c = lCache[l.id];
         if (c && Date.now() - c.t < 60000) { body.innerHTML = c.html; return }
         body.innerHTML = '<div class="lhead">henter…</div>';
         hentListe(l).then(d => {
-          const rader = l.gjeng ? (d[l.gjeng] || []) : ((d.on !== false && d.rows) ? d.rows : null);
-          if (!rader || !rader.length) { body.innerHTML = `<div class="lhead">${l.id === '603' ? 'ingen uke pågår' : 'tom / utilgjengelig'}</div>`; return }
-          const rs = rader.map(x => ({ name: x.name, tag: x.tag, me: !!x.me, v: x[l.v], ekstra: x.rankName || (l.id === '603' && x.tries != null ? x.tries + ' fors.' : '') }));
-          const f = l.fmt, MAX = 20;
-          let html = `<div class="lhead">${esc(d.label || '')}${d.ends ? ' · slutter ' + new Date(d.ends * 1000).toLocaleDateString('nb-NO') : ''}${d.players ? ' · ' + d.players + ' spillere' : ''}</div>`;
-          html += rs.slice(0, MAX).map((r, i) => `<div class="lrow${r.me ? ' me' : ''}"><span>${i + 1}. ${i === 0 ? '♛ ' : ''}${esc(r.name || '?')}${r.tag ? ` <span class="ltag">[${esc(r.tag)}]</span>` : ''}${r.ekstra ? ` <span class="lhead">${esc(r.ekstra)}</span>` : ''}</span><span>${f(r.v)}</span></div>`).join('');
-          const mp = l.gjeng ? (() => { const i = rs.findIndex(r => r.me); return i < 0 ? 0 : i + 1 })() : (d.mypos | 0);
-          const mer = rs.find(r => r.me);
-          if (mer && mp > MAX) html += `<div class="lrow me"><span>${mp}. ${esc(mer.name)}</span><span>${f(mer.v)}</span></div>`;
-          if (mp) html += `<div class="lhead">du: pos ${mp}${mer ? ' · ' + f(mer.v) : ''}</div>`;
+          let html = '', info = '';
+          if (l.hall) {
+            const H = d || {};
+            if (H.weeks && H.weeks.length) html += `<div class="lhead">UKAS BESTE – VINNERE</div>` + H.weeks.slice(0, 8).map((w, i) => rad({ name: w.name }, i, (w.wk ? '+' : '') + kr(w.makt), 'uke ' + (w.no || '?'))).join('');
+            (H.hall || []).slice(0, 6).forEach(sea => {
+              html += `<div class="lhead">${esc(String(sea.label || '').toUpperCase())}</div>`;
+              html += (sea.top || []).slice(0, 3).map((x, i) => rad(x, i, kr(x.makt), (x.bad & 2 ? '⚖ ' : '') + (x.bad & 4 ? '♛' : ''))).join('');
+              if (sea.fast) html += rad({ name: '⚡ ' + sea.fast.name }, 0, 'dag ' + sea.fast.gfd, '');
+            });
+            if (!html) html = '<div class="lhead">ingen sesonger ferdig ennå</div>';
+            try { const H0 = (H.hall || [])[0]; if (H0 && H0.top && H0.top[0]) info = `#1 ${String(H0.top[0].name || '?').slice(0, 12)}` } catch (_) {}
+          } else if (l.uke) {
+            const rows = d.rows || [];
+            const gain = rows.some(x => x.gain != null);
+            if (!rows.length) html = `<div class="lhead">${d.on ? 'ukens oslo pågår — tom' : 'ingen uke-data'}</div>`;
+            else if (gain) {
+              html = `<div class="lhead">ukas beste · uke ${d.no || '?'} · +makt${d.final ? ' · ferdig' : ''}</div>`;
+              html += rows.slice(0, 15).map((x, i) => rad(x, i, '+' + kr(x.gain), rangNavn(x.rank))).join('');
+              if (d.mypos) html += `<div class="lhead">du: pos ${d.mypos} · +${kr(d.mine | 0)}</div>`;
+            } else {
+              html = `<div class="lhead">ukens oslo · uke ${d.no || '?'}${d.players ? ' · ' + d.players + ' spillere' : ''}</div>`;
+              html += rows.slice(0, 15).map((x, i) => rad(x, i, kr(x.makt), (x.first ? '① ' : '') + (x.tries || 1) + ' fors.')).join('');
+              if (d.mypos) html += `<div class="lhead">du: pos ${d.mypos}${d.mine ? ' · ' + kr(d.mine.makt) : ''}</div>`;
+            }
+            try { if (d.rows && d.rows.length) info = d.mypos ? `du ${d.mypos}.` : `#1 ${String(d.rows[0].name || '?').slice(0, 12)}` } catch (_) {}
+          } else if (l.del) {
+            let noen = false;
+            for (const [tittel, rader, f, ek] of l.del(d) || []) {
+              if (!rader || !rader.length) continue;
+              noen = true;
+              html += `<div class="lhead">${esc(tittel.toUpperCase())}</div>`;
+              html += rader.slice(0, 15).map((x, i) => rad(x, i, f(x), ek(x))).join('');
+            }
+            if (d.me) {
+              const p = d.me.place || d.me.pos;
+              html += `<div class="lhead">du: ${p ? 'pos ' + p : 'ikke med'}${d.me.days != null ? ' · ' + (d.me.days | 0) + ' dager' : ''}${d.me.pf != null ? ' · ' + kr(d.me.pf) : ''}${d.me.val != null ? ' · ' + kr(d.me.val) : ''}${d.me.amt != null ? ' · kr ' + kr(d.me.amt) : ''}</div>`;
+            }
+            if (l.rk && d.ever) html += `<div class="lhead">♛ størst noensinne: ${esc(d.ever.name)} kr ${kr(d.ever.amt)}</div>`;
+            if (!noen && !d.me) html = '<div class="lhead">tom / ikke åpnet ennå</div>';
+            try { const først = (l.del(d) || []).find(x => x[1] && x[1].length); if (først) info = `#1 ${String(først[1][0].name || '?').slice(0, 12)} ${først[2](først[1][0])}`; if (d.me && (d.me.place || d.me.pos)) info = `du ${d.me.place || d.me.pos}.` } catch (_) {}
+          } else {
+            const rader = (d.on !== false && d.rows) ? d.rows : null;
+            if (!rader || !rader.length) { body.innerHTML = `<div class="lhead">tom / utilgjengelig</div>`; return }
+            const rs = rader.map(x => ({ name: x.name, tag: x.tag, me: !!x.me, v: x[l.v], ekstra: l.ekstra ? l.ekstra(x) : '' }));
+            const f = l.fmt, MAX = 20;
+            html = `<div class="lhead">${esc(String(d.label || ''))}${d.ends ? ' · slutter ' + new Date(d.ends * 1000).toLocaleDateString('nb-NO') : ''}${d.players ? ' · ' + d.players + ' spillere' : ''}</div>`;
+            html += rs.slice(0, MAX).map((r, i) => rad(r, i, f(r.v), r.ekstra)).join('');
+            const mp = d.mypos | 0;
+            const mer = rs.find(r => r.me);
+            if (mer && mp > MAX) html += rad({ name: mer.name, me: true }, mp - 1, f(mer.v), '');
+            if (mp) html += `<div class="lhead">du: pos ${mp}${mer ? ' · ' + f(mer.v) : ''}</div>`;
+            try { info = mp ? `du ${mp}.` : `#1 ${String(rs[0].name || '?').slice(0, 12)} ${f(rs[0].v)}` } catch (_) {}
+          }
           body.innerHTML = html;
           lCache[l.id] = { t: Date.now(), html };
-          det.querySelector('.linfo').textContent = mp ? `du ${mp}.` : `#1 ${String(rs[0].name || '?').slice(0, 12)} ${f(rs[0].v)}`;
+          det.querySelector('.linfo').textContent = info;
         }).catch(e => { body.innerHTML = `<div class="lhead">feil: ${esc(e.message)}</div>` });
       }
       lBox.innerHTML = LISTER.map(l => `<details data-l="${l.id}"><summary>${esc(l.navn)}<span class="linfo"></span></summary><div class="lbody"><div class="lhead">—</div></div></details>`).join('');
       lBox.querySelectorAll('details').forEach(det => det.addEventListener('toggle', () => { if (det.open) tegnListe(LISTER.find(x => x.id === det.dataset.l), det) }));
 
-      // ---- manuell innsendelse av makt/gfd (600/602) — samme regler som spillets egen submit ----
+      // ---- manuell innsendelse av makt/gfd (600/602) — samme felt som spillets egen hsEntry ----
       const sesongSt = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1, 1, 5).getTime() }; // 1. i måneden 01:05
+      const sluttÅr = () => { // spillet sender end = årstall ved spillslutt, 0 underveis
+        try { if (typeof S !== 'undefined' && S && !S.over && typeof dayDate === 'function') return 0 } catch (_) {}
+        try { if (typeof S !== 'undefined' && S && S.over && typeof dayDate === 'function') return dayDate(S.day).getFullYear() } catch (_) {}
+        const s = lesSlot('saveI') || lesSlot('save');
+        try { if (s && s.day != null && typeof dayDate === 'function') return dayDate(s.day).getFullYear() } catch (_) {}
+        return 2000;
+      };
+      const gL = q('.gidlinje');
       const sM = q('.smakt'), sG = q('.sgfd'), sB = q('.ssend');
-      const oppdater = () => { // forhåndsfyll med LEVENDE verdier når feltene er tomme — aldri gamle tall
+      const oppdater = () => { // gid-linje + forhåndsfyll med LEVENDE verdier når feltene er tomme — aldri gamle tall
+        const g = finnGid();
+        if (gL) gL.textContent = g.gid ? `Gid: ${g.gid} (${g.fra})` : 'Gid: ikke funnet — åpne spillet først';
         if (typeof makt !== 'function' || typeof S === 'undefined' || !S || S.over) return;
         if (!sM.value) sM.value = makt();
         if (!sG.value && S.gfDay != null) sG.value = S.gfDay;
@@ -770,22 +864,33 @@ function pageMain(SRC) {
       sB.onclick = async () => {
         const maktV = Math.floor(Number(String(sM.value).replace(/\D/g, '')) || 0);
         const gfdInp = String(sG.value).replace(/\D/g, ''); const gfd = gfdInp ? Number(gfdInp) : null;
-        let gid = '';
-        try {
-          for (const k of ['saveI', 'save']) { const raw = typeof store !== 'undefined' && store && store.get(k); if (!raw) continue; const s = JSON.parse(raw); if (s && s.gfDay != null && s.gid) { gid = s.gid; break } }
-          if (!gid && typeof S !== 'undefined' && S && S.gid) gid = S.gid;
-        } catch (_) {}
+        const gid = finnGid().gid;
         if (!maktV) return log('makt mangler — skriv inn tallet først');
         if (gfd && !gid) return log('gfd oppgitt, men fant ikke gid i lagringen — åpne spillet først');
-        if (!confirm(`Sende til topplistene?\nmakt ${maktV}${gfd ? ' · gfd ' + gfd + ' · gid ' + gid : ''}`)) return;
+        if (!confirm(`Sende til topplistene?\nmakt ${maktV}${gfd ? ' · gfd ' + gfd : ''} · gid ${gid || '(mangler!)'}`)) return;
         sB.disabled = true; log('sender til 600/602 …');
         try {
-          const body = { pid: pid(), gid, name: typeof hsName === 'function' ? hsName() : '', makt: maktV, rank: 5, dist: 6, bad: 7, year: 2000, ts: Date.now(), end: 2000, god: !!(typeof S !== 'undefined' && S && S.godUsed), st: sesongSt(), days: 3652, gv: 2, key: typeof hsKey === 'function' ? hsKey() : '' };
-          if (gfd) body.gfd = gfd;
+          let rank = 5, dist = 6, year = 2000, days = 3652, st = sesongSt(), gv = 2, god = false, wk = null;
+          if (iSpill()) {
+            try { year = dayDate(S.day).getFullYear() } catch (_) {}
+            rank = S.rankIdx | 0; dist = Object.keys(S.dist || {}).length;
+            days = S.day | 0; st = S.realStart || sesongSt();
+            gv = S.rules != null ? (S.rules >= 2 ? 2 : 1) : 2;
+            god = !!S.godUsed; wk = S.wk || null;
+          }
+          const body = { pid: pid(), gid, name: navn(), makt: maktV, rank, dist, bad: gfBad(), year, ts: Date.now(), end: sluttÅr(), god, st, days, gv, key: key() };
+          if (gfd) body.gfd = gfd; // eksplisitt verdi vinner
+          else { const a = lesSlot('saveI'), b = lesSlot('save'); const gf = a && a.gfDay != null ? a.gfDay : b && b.gfDay != null ? b.gfDay : null; if (gf != null) body.gfd = Math.max(1, gf | 0) }
+          if (wk) body.wk = wk;
           const r = await api('/submit.php', body);
-          if (!r.ok) return log('avvist: ' + (r.err || JSON.stringify(r)));
+          if (!r.ok) return log('avvist: ' + (r.err === 'name_taken' ? 'navnet er tatt på Norgeslista' : r.err === 'god' ? 'god-mode-spill godtas ikke' : (r.err || JSON.stringify(r))));
           let t = 'ok — 600 oppdatert' + (r.old ? ' (MEN old:true — sesongstempel utenfor?)' : '');
           if (r.fpos != null) t += ` · 602: pos ${r.fpos || '?'} · best nå ${r.fbest || '?'}`;
+          try {
+            const [t6, f6] = await Promise.all([get('/top.php?pid=' + encodeURIComponent(pid())), get('/fast.php?pid=' + encodeURIComponent(pid()))]);
+            if (t6.mypos) t += ` · 600: pos ${t6.mypos}`;
+            if (f6.mypos) t += ` · 602: pos ${f6.mypos}`;
+          } catch (_) {}
           log(t);
         } catch (e) { log('feil: ' + e.message) } finally { sB.disabled = false }
       };
