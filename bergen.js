@@ -55,8 +55,13 @@ globalThis.mainAction = async () => {
     const short = (bi.inv.spr < 2000 && 'spr') || (nd.ecs > 0 && bi.inv.ecs < nd.ecs && 'ecs') || (nd.tob > 0 && bi.inv.tob < nd.tob && 'tob');
     if (short) { STATE.bgTrip = short === 'ecs' ? 'nl' : 'pl'; await E(() => document.querySelector('#aBuy').click()); return 'bg-trip ' + STATE.bgTrip + ' for ' + short; }
     // wait a week (lay low) until next shipment
-    await E(() => document.querySelector('#layLowBtn').click()); await wait(600);
-    const ok = await E(() => { const b = document.querySelector('#slip [data-w="7"]:not([disabled])') || document.querySelector('#slip [data-w="1"]:not([disabled])'); if (b) { b.click(); return b.dataset.w } return null });
+    // waitDialog() åpner ingenting mens et annet panel står åpent (f.eks. K-Town-panelet fra ach2), så lukk først
+    let ok = null;
+    for (let k = 0; k < 2 && !ok; k++) {
+      await closeAll();
+      await E(() => document.querySelector('#layLowBtn').click()); await wait(600);
+      ok = await E(() => { const b = document.querySelector('#slip [data-w="7"]:not([disabled])') || document.querySelector('#slip [data-w="1"]:not([disabled])'); if (b) { b.click(); return b.dataset.w } return null });
+    }
     if (!ok) await closeAll(); return 'bg-wait ' + ok;
   }
   return _mainB();
