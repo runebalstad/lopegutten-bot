@@ -1,7 +1,7 @@
 #!/bin/bash
 # Spill-risiko-policy: oppdaterer AGENTS.md/CLAUDE.md/ERFARINGER.md med den nye regelen
 # (risiko-basert i stedet for blanket-forbud).
-D=/home/ai/lopegutten-bot
+D=/home/ai/src/lopegutten-bot
 python3 - <<'PY'
 for f in ['AGENTS.md','CLAUDE.md']:
     src=open(f).read()
@@ -17,7 +17,7 @@ for f in ['AGENTS.md','CLAUDE.md']:
     src=src.replace(old,new,1)
     open(f,'w').write(src)
     print(f+' oppdatert')
-src=open('/home/ai/lopegutten-bot/ERFARINGER.md').read()
+src=open('/home/ai/src/lopegutten-bot/ERFARINGER.md').read()
 old="- Kasino, rulett og veddemål brukes **bare** der eieren har sagt ja: Glenn-spesialspill, og rulett i\n  speedrun- og makt-forsøk."
 new="""- **Gambling-policy (07.12.2026, risiko-basert):** Glenn-spesialspill alltid (fiks = positiv EV);
   rulett-pumping i Imperiet/makt-run med stor kasse (maks 5 mill per pump, bank mellom pumpene,
@@ -25,6 +25,6 @@ new="""- **Gambling-policy (07.12.2026, risiko-basert):** Glenn-spesialspill all
   kasino-pumping på eget kasino. **Fortsette å unngå:** lotto, veddemål uten fiks, gambling med
   liten kasse. Rulett i speedrun: historisk 97 % tap-rate — bruk kun i makt-run med kasse som tåler tap."""
 if old in src:
-    src=src.replace(old,new,1); open('/home/ai/lopegutten-bot/ERFARINGER.md','w').write(src); print('ERFARINGER oppdatert')
+    src=src.replace(old,new,1); open('/home/ai/src/lopegutten-bot/ERFARINGER.md','w').write(src); print('ERFARINGER oppdatert')
 else: print('ERFARINGER: fant ikke linjen — sjekk manuelt')
 PY

@@ -16,7 +16,16 @@ For AI-agenter som skal drifte eller endre botene. Start med å lese kildekoden 
      gambling med liten kasse eller når tap kan ødelegge løpet, og aldri tyst (egen husregel).
 4. **Én bot per spillerkort.** Sjekk med `pgrep -af "<skript>.mj[s]"` før du starter noe. Viser spillet
    «TO SPILL, ÉN SPILLER», skal boten stoppe, ikke velge.
-6. **Gjengkortene skal aldri ta 1. plass** på noen liste. Bare eierens slekt skal det.
+6. **Onkel-Akan er #1 på alle spiller-lister — flåten henger rett bak ham.**
+   Gjengkortene kan godt føres på listene (Norgeslista, 601–603, Stavanger osv.), men
+   aldri foran Onkel-Akan. Bot-økter har hold-bak-vakt: hsSubmit sammenligner mot
+   HS.top() og holder kortet unna (HOLDBAK-logg) så lenge kortets makt ville passere
+   Onkels (eller ev. dagens leder). Kan lista ikke leses, holdes det unna — konservativt.
+   Stavanger-grinden stopper utbyggingen ved LG_STV_TAK (default 40,85 mrd — rett under
+   Onkels 40,9 mrd-synkmål, over dagens #2 på 40,815 mrd).
+   **Unntak: 604 Rikeste gjeng.** Onkel-Akan er selv med i gjengen (ØBB), så gjengens
+   1. plass ER hans. Kassa skal pumpes forbi FRP (118,1 bn = 118 100 mrd i spillets format —
+   verifisert fra rik-lista 21.12) uten tak — ingen LG_KASSE_TAK.
 7. **Kortkoder hører aldri hjemme i git, logger eller filer som deles.** Kjør `gitleaks detect` før hver push.
 
 ## Hvordan lagene henger sammen

@@ -9,5 +9,5 @@ ps -eo pid,cmd | grep chromium | grep "lopegutten-bot" | awk '{print $1}' | xarg
 sleep 2
 rm -f $D/card-REDACTERT/Singleton*
 echo "starter: $(date +%H:%M) minutter=$M"
-cd /home/ai/lopegutten-bot
+cd /home/ai/src/lopegutten-bot
 LG_PROFILE=${LG_PROFILE:-$D/card-REDACTERT} LG_CARD=${LG_CARD:?sett LG_CARD} exec node kts.mjs "$M" > $D/logs/kts-run.log 2>&1

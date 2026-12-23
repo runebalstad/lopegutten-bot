@@ -1,5 +1,5 @@
 #!/bin/bash
-# Starter ALT etter reboot — én kommando: bash /home/ai/lopegutten-bot/start-alt.sh
+# Starter ALT etter reboot — én kommando: bash /home/ai/src/lopegutten-bot/start-alt.sh
 D=/home/ai/.local/share/lopegutten-bot
 mkdir -p /tmp/lg
 echo "=== start-alt $(date '+%F %T')"

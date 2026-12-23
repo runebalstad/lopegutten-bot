@@ -4,6 +4,12 @@
   // LSD/kok-volume (soldQ) og K-Town-støtte. Klikker BARE spillets egne knapper via clickIdx/selector.
   const STV = globalThis.ACH3 = Object.assign({ t: {}, washD: -9, mongD: -9, buyD: -9, tipD: -9, lsdD: -9, fbD: -9, s88: 0 }, globalThis.ACH3 || {});
   const say = s => { try { (globalThis.EX_SAY || (() => {}))('A3 ' + s) } catch (_) {} };
+  // Utbyggingstak (regler 21.12: flåten skal henge rett bak Onkel-Akan på stv-lista,
+  // aldri foran). Settes via EX_CFG.stvTak (drift-imp: 40,85 mrd); aldrig under 3,2 mrd
+  // (erobringsmålet) så Stavanger alltid fullføres.
+  const TAK = Math.max(((globalThis.EX_CFG || {}).stvTak) | 0, 3.2e9);
+  // TAK må også finnes i page-scope (X-kallene) — injiser som window.__STV_TAK (uten await: eval er ikke async)
+  try { X(t => { window.__STV_TAK = t }, TAK).catch(() => {}) } catch (_) {}
 
   const clickSel = sel => X(src => { const b = document.querySelector(src); if (b && !b.disabled && !b.classList.contains('no') && !b.classList.contains('off')) { b.click(); return true } return false }, sel);
   const clickBtn = re => X(src => { const r = new RegExp(src, 'i'); const b = [...document.querySelectorAll('#slip footer button, #slip .body button')].find(b => !b.disabled && b.offsetParent !== null && r.test(b.innerText)); if (b) { b.click(); return b.innerText.trim().slice(0, 40) } return null }, re.source);
@@ -93,7 +99,7 @@
           const plan = await X(() => { // neste kjøp i prioritet (margin 3,2 mrd — oljeprisen svinger)
             const b = S.stv.b || {}, want = ['supply', 'kons', 'rigg', 'felt', 'villa', 'hotell'];
             for (const id of want) { const t = stvT(id); if (t && !b[id]) return { id, cost: stvCost(t, 1) } }
-            const g = stvGoals(); if (g.val >= 3.2e9) return null;
+            const g = stvGoals(); if (g.val >= (window.__STV_TAK || 3.2e9)) return null;
             const exp = ['supply', 'kons', 'rigg', 'felt', 'hotell'].map(id => { const t = stvT(id); const bb = b[id]; if (!t || !bb || !stvBuilt(bb) || (bb.lv | 0) >= STV_LV) return null; return { id, cost: stvCost(t, (bb.lv | 0) + 1) } }).filter(Boolean);
             if (!exp.length) return null;
             let best = exp[0]; for (const e of exp) if (e.cost < best.cost) best = e;
@@ -122,7 +128,7 @@
         // 3) hvitvask: banken — sett inn 25 % og vask alt til kapasiteten (mål: hvitt ≥ 3,4 mrd til alle tomter)
         const whTarget = 34e8;
         if (st.day !== STV.washD && st.wh < whTarget) { const dirty = await X(() => Math.max(0, Math.round(S.money) - 3e6) > 0 && stvCapLeft() > 0 ? true : false);
-          if (dirty) { STV.washD = S.day; await globalThis.closeAll(); await X(() => { try { bankDialog() } catch (_) {} return 1 }); await globalThis.wait(900);
+          if (dirty) { STV.washD = st.day; await globalThis.closeAll(); await X(() => { try { bankDialog() } catch (_) {} return 1 }); await globalThis.wait(900);
             await clickSel('#slip #bankWrap [data-in="0.25"]'); await globalThis.wait(700);
             await clickSel('#stvZur [data-wash="1"]'); await globalThis.wait(700);
             say('stv: bank + vask'); await globalThis.closeAll(); return 'stv-wash' }
@@ -139,7 +145,7 @@
         const open = await X(() => { const v = document.querySelector('#veil'); return !!(v && !v.hidden && document.querySelector('#slip')) });
         if (away || open) return null;
         const needHere = await X(() => { try { const v = S.stv; return !v.won && !v.madlaWin && !v.madlaGave ? true : false } catch (_) { return false } }); // bli der til Madla er avgjort
-        if (st.goals && (st.goals.types < 4 || st.goals.val < 3.2e9 || needHere) && st.money > 20000 && STV.buyD !== st.day) {
+        if (st.goals && (st.goals.types < 4 || st.goals.val < TAK || needHere) && st.money > 20000 && STV.buyD !== st.day) {
           STV.buyD = st.day; await globalThis.closeAll(); await X(() => { try { stvGo() } catch (_) {} return 1 });
           for (let k = 0; k < 7; k++) { await globalThis.wait(800); if (await clickSel('#slip .stvrt[data-v="fly"]')) break }
           say('stv: reiste (fly)'); return 'stv-travel';

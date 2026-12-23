@@ -7,7 +7,7 @@
 {
 const X = (fn, arg) => tab.evaluate(fn, arg);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const CFG = globalThis.EX_CFG = Object.assign({ minOdds: 20, vifBuyAt: 540e6, vifLastDay: 3560, bonusMin: 2e6, upMult: 3, cashKeep: 200e6, minStake: 1e6 }, globalThis.EX_CFG || {});
+const CFG = globalThis.EX_CFG = Object.assign({ minOdds: 20, vifBuyAt: 540e6, vifLastDay: 999999, bonusMin: 2e6, upMult: 3, cashKeep: 200e6, minStake: 1e6 }, globalThis.EX_CFG || {});
 globalThis.EXLOG = [];
 const log = s => { EXLOG.push(s); if (EXLOG.length > 300) EXLOG.shift(); if (globalThis.EX_SAY) EX_SAY('EX ' + s) };
 const ST = globalThis.EXST = { lastFac: -99, lastBoss: -99, lastBet: -99 };

@@ -21,9 +21,10 @@ const say = (...a) => process.stdout.write(`[${tag}] ` + a.map(x => typeof x ===
 console.log = say;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+const PROXY = process.env.LG_PROXY || '';
 const browser = await puppeteer.launch({
   executablePath: '/usr/bin/chromium', headless: true, userDataDir: PROFILE, protocolTimeout: 180000,
-  args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', ...(PROXY ? ['--proxy-server=' + PROXY] : [])],
 });
 const page = (await browser.pages())[0] || await browser.newPage();
 
@@ -69,6 +70,14 @@ globalThis.print = () => {};
 (0, eval)(readFileSync(join(ROOT, 'bot.js'), 'utf8'));
 globalThis.COAST = false;
 globalThis.LATE_TRADE = true;
+// imp-økter laster også extra.js: Vålerenga/Vedde-Glenn (keeper-fiks, odds > 20 = positiv EV),
+// produksjon, underbossene, våpen/helikopter — «den klart største kilden» iflg. ERFARINGER
+// (~2 mrd per 25 min målt på gjengkort i Imperiet). nor-økter (frem mot 2000) kjører uten.
+if (process.env.LG_PREFER_IMP === '1') {
+  globalThis.EX_SAY = say;
+  (0, eval)(readFileSync(join(ROOT, 'extra.js'), 'utf8'));
+  say('EX lastet — Vålerenga/Glenn aktiv');
+}
 // Short trips near the end of 1999, so a sale lands before the year-2000 window when possible.
 const baseRoute = globalThis.route;
 globalThis.route = gi => (!gi.imp && gi.day >= 3560 ? (gi.flire === 'se' ? 'pl' : 'se') : baseRoute(gi));
@@ -117,11 +126,127 @@ await settle();
 const game = () => page.evaluate(() => ({ day: S.day, money: Math.round(S.money), rank: S.rankIdx, imp: !!S.imp }));
 say('GAME', await game());
 
+// ---- Norgeslista: botene skal aldri sende inn eller oppdatere lista (regel: 1. plassen
+// er onkel-akens alene). hsSubmit/hsFinal erstattes med no-op: ingen serverkontakt, ingen
+// nye/oppdaterte listeplasser. Gamle treff synker av seg selv mens andre forbedrer seg.
+await page.evaluate(() => { try {
+  // Hold-bak-vakt (regler 21.12 18:20): kortene får gå på Norgeslista, men ALDRI foran
+  // Onkel-Akan. Sammenligner mot HS.top() — onkel-rad eller dagens toppscore. Kan vi ikke
+  // lese lista, holdes det unna (konservativt). hsFinal flyter gjennom voktede hsSubmit.
+  if (typeof hsSubmit === 'function' && !hsSubmit.__holdbak) {
+    const _hs = hsSubmit;
+    hsSubmit = async function (end) {
+      try {
+        const e = (typeof hsEntry === 'function') ? hsEntry(end) : null;
+        const min = (e && e.makt) || (typeof makt === 'function' ? makt() : 0);
+        const T = await HS.top();
+        const rader = (T && T.rows) || [];
+        const onkel = rader.find(r => /onkel/i.test(r.name || ''));
+        const grense = Math.max(onkel ? (onkel.makt | 0) : 0, rader.length ? (rader[0].makt | 0) : 0);
+        if (min >= grense) {
+          try { S.hsRetryAt = Date.now() + 3600e3; window.__HOLDBAK = { min, grense }; window.__HOLDBAK_TELL = (window.__HOLDBAK_TELL | 0) + 1 } catch (_) {}
+          return;
+        }
+        return await _hs.apply(this, arguments);
+      } catch (_) { try { S.hsRetryAt = Date.now() + 3600e3 } catch (_) {} }
+    };
+    hsSubmit.__holdbak = 1;
+  }
+} catch (_) {} });
+say('NORGESLISTA', 'hold-bak-vakt aktiv (aldri foran Onkel-Akan)');
+
+// ---- Gudfar-bønner (favorScene): velg alltid «Krev noe tilbake» (etterpørsel) — penger
+// nå i stedet for tjenester. Boten bruker aldri call-in-tjenestene, så alt av hjelp
+// konverteres til umiddelbar betaling (typisk 50–60k pr bønn, av og til søkelys-effekt).
+await page.evaluate(() => { try {
+  if (typeof favorScene === 'function') {
+    const _fs = favorScene;
+    favorScene = function () {
+      const pr = _fs.apply(this, arguments);
+      setTimeout(() => { try {
+        const b = [...document.querySelectorAll('#slip button')].find(x => /Krev noe tilbake|Demand something back/.test(x.textContent || ''));
+        if (b) b.click();
+      } catch (_) {} }, 900);
+      return pr;
+    };
+  }
+} catch (_) {} });
+say('GUDFAR-ETTERPØRSEL', 'krev alltid noe tilbake');
+
+// ---- slekt-slutt-sikring: fang gameOver — FØR save slettes (clearSave) skal figurens
+// penger inn i gjengkassa. Ved år 2000 (tusenårsnatten) ender figuren og et nytt imperium
+// starter med tom kasse: penger på hånden (og i Zürich — 7-dagers-regelen gjør dem utilgjengelige
+// i siste uke) dø ellers med figuren. Wrappen tømmer hånden side-i-siden mens slutt-scenen står,
+// uavhengig av hvorfor figuren ender (millennium, død, osv.).
+await page.evaluate(() => { try {
+  if (typeof gameOver === 'function' && !gameOver.__slekt) {
+    const _go = gameOver;
+    gameOver = async function (r) {
+      try {
+        if (typeof S !== 'undefined' && S && Math.round(S.money) > 2000000) {
+          const keep = 2000000; // behold 2 mill arbeidskapital — ny figur arver likevel ingenting
+          let n = 0, betalt = 0;
+          try {
+            if (typeof closeAll === 'function') { try { closeAll() } catch (_) {} }
+            await new Promise(r2 => setTimeout(r2, 600));
+            gjengDialog('k');
+            for (let k = 0; k < 40 && !document.querySelector('#gTGo'); k++) await new Promise(r2 => setTimeout(r2, 250));
+            while (S.money > keep && n < 80) {
+              const ta = document.querySelector('#gTA'), go = document.querySelector('#gTGo'), m = document.querySelector('#gTM');
+              if (!ta || !go) break;
+              const amt = Math.min(Math.floor(S.money - keep), 100000000);
+              if (amt < 1000) break;
+              const foer = Math.round(S.money), mtekst = m ? m.textContent : '';
+              ta.value = String(amt); go.click();
+              let ok = false;
+              for (let k = 0; k < 40; k++) { await new Promise(r2 => setTimeout(r2, 250)); if (go.disabled || (m && m.textContent !== mtekst)) { ok = true; break } }
+              if (!ok || Math.round(S.money) >= foer) break; // betalingen gikk ikke gjennom (tcap osv.)
+              betalt += amt; n++;
+            }
+            window.__SLEKT_TOMT = { betalt, betalinger: n, igjen: Math.round(S.money), aarsak: String(r || '').slice(0, 60) };
+          } catch (_) {}
+        }
+      } catch (_) {}
+      return _go(r);
+    };
+    gameOver.__slekt = 1;
+  }
+} catch (_) {} });
+say('SLEKT-SLUTT', 'gameOver-vakt montert — tømmer kassen før save slettes');
+
+// ---- prestasjoner: lås opp alle (profil-globalt i localStorage gudfaren.ach) OG alle
+// funksjoner i spillet på lagringen (rank 5 = Gudfar, godfather-flagg, alle bydeler med
+// 3 selgere, imperiet) — samme kropp som dev-panelets achAll(). Pengemaskinen og
+// kassa-pumping skal først i gang når dette er gjort.
+if (process.env.LG_ACH_UNLOCK === '1') {
+  const a = await page.evaluate(() => { try {
+    const g = JSON.parse(localStorage.getItem('gudfaren.ach') || '{}');
+    const forr = Object.keys(g).length;
+    ACH.forEach(x => { if (!g[x.id]) g[x.id] = Date.now() });
+    localStorage.setItem('gudfaren.ach', JSON.stringify(g));
+    let funksjoner = false;
+    try {
+      ensureEmpire();
+      for (const D of DISTRICTS) if (!S.dist[D.id]) S.dist[D.id] = { dealers: 3, m: 0 };
+      (S.soldQ ??= {}).kok = Math.max(S.soldQ.kok || 0, typeof CS_HK !== 'undefined' ? CS_HK : 0);
+      S.rankIdx = Math.max(S.rankIdx | 0, 5);
+      S.godfather = true;
+      render();
+      // Lagre med en gang (samme skjema som spillets egen rankUpScene-lagring), så
+      // Gudfar-ranken sitter i lagringen selv om økten dør før neste autosave.
+      try { store.set(SAVE_KEY, { v: 1, t: Date.now(), lang: LANG, S }) } catch (_) {}
+      funksjoner = true;
+    } catch (_) {}
+    return { forr, naa: Object.keys(g).length, alle: ACH.length, funksjoner };
+  } catch (e) { return { feil: String(e && e.message || e).slice(0, 100) } } });
+  say('ACH', a);
+}
+
 const gang = () => page.evaluate(async () => {
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < 14; k++) {   // 14 forsøk / ~5 min: 22 parallelle økter kan gjøre serveren treg
     const d = await gPost('me');
     if (d && d.ok) { GJ = d; GJt = Date.now(); return d.gang ? { respToday: d.respToday, respCap: d.respCap, job: d.job && { kind: d.job.kind, good: d.job.good, prog: d.job.prog, target: d.job.target, done: d.job.done, perDay: d.job.perDay, myToday: d.job.myToday } } : null }
-    await new Promise(r => setTimeout(r, 1500 * (k + 1)));
+    await new Promise(r => setTimeout(r, Math.min(20000, 1500 * (k + 1))));
   }
   return null;
 });
@@ -202,18 +327,25 @@ if (STEPS.has('prot')) {
 // Innskudd er gratis og umiddelbart; uttak tar 7 dager og koster 2 % (BANK.fee/days).
 // Når bankbalansen når 1 mrd (LG_BANK_PAY) tas 1 mrd ut om gangen — den lander på hånden
 // om 7 dager og blir tributtert av en senere nattrunde.
-const bankPhase = async (reason) => {
-  const r = await page.evaluate((keep, openFee, chunk) => {
+const bankPhase = async (reason, noOut, slutt) => { // noOut: ingen 1-mrd-uttak; slutt: figuren nærmer seg slutten
+  // ORDRE 21.12: ingen Zürich-innskudd lenger — penger skal vaskes hvite og havne i Stavanger (ach3).
+  // LG_BANK_INN=1 setter den gamle oppførselen tilbake.
+  const innbetaling = Number(process.env.LG_BANK_INN || 0) > 0;
+  const r = await page.evaluate((keep, openFee, chunk, noOut, slutt, inn) => {
     try {
       if (S.rank < 4) return 'rank-for-lav';
       if (!S.swiss) { if (S.money < openFee) return 'ikke-raad-til-apning'; S.money -= openFee; S.swiss = { bal: 0, pend: [] } }
-      const dep = Math.floor(S.money - keep);
+      const dep = (!inn || slutt) ? 0 : Math.floor(S.money - keep);
       if (dep > 0) { S.money -= dep; S.swiss.bal += dep }
       let out = 0;
-      while (S.swiss.bal >= chunk) { S.swiss.bal -= chunk; (S.swiss.pend ??= []).push({ a: Math.round(chunk * 0.98), day: S.day + 7 }); out += chunk }
+      while (!noOut && S.swiss.bal > 0) {
+        const ut = slutt ? S.swiss.bal : chunk; // slutt: tøm HELE Zürich — småsaldoer under 1 mrd hang ellers der for alltid
+        if (!slutt && S.swiss.bal < chunk) break;
+        S.swiss.bal -= ut; (S.swiss.pend ??= []).push({ a: Math.round(ut * 0.98), day: S.day + 7 }); out += ut;
+      }
       return { sattInn: dep, tattUt: out, bal: S.swiss.bal, paaVei: (S.swiss.pend || []).reduce((x, p) => x + p.a, 0), haand: Math.round(S.money) };
     } catch (e) { return 'feil: ' + e }
-  }, Number(process.env.LG_TRIBUTE_KEEP || 1e7), 250000, Number(process.env.LG_BANK_PAY || 1e9));
+  }, Number(process.env.LG_TRIBUTE_KEEP || 1e7), 250000, Number(process.env.LG_BANK_PAY || 1e9), noOut, slutt, innbetaling);
   say('BANK', reason, r);
   return r;
 };
@@ -225,6 +357,21 @@ const KEEP = Number(process.env.LG_TRIBUTE_KEEP || 1e7);     // behold på hånd
 // dagens figur-grense (tcap, ca. 100+ mill/dag, PZUD stoppet ved ~40–50) nekter flere.
 // (3) Resten settes i banken og hentes ut 1 mrd om gangen når den har det.
 if (STEPS.has('tribute')) {
+  // ---- SLUKT: figuren i siste spilleår (1999+) — slutt å parkere penger i Zürich
+  // (7-dagers-regelen gjør dem utilgjengelige før tusenårsnatten) og tøm hånden hardere.
+  const aarInfo = await page.evaluate(() => { try { return { y: 1990 + Math.floor((S.day || 0) / 365), bal: (S.swiss && S.swiss.bal) | 0 } } catch (_) { return null } });
+  const slukt = !!(aarInfo && aarInfo.y >= 1999);
+  if (slukt) say('SLUKT', 'figuren i siste år — ingen nye Zürich-innbetalinger, hardere tømming', aarInfo);
+  const sluktTomt = await page.evaluate(() => window.__SLEKT_TOMT || null);
+  if (sluktTomt) say('SLEKT-SLUTT-TØMT', 'gameOver-vakt tømte hånden til kassa', sluktTomt);
+  // ---- kasse-tak FJERNET (brukerbeslutning 21.12: målet er å passere FRP langt på
+  // 604 Rikeste gjeng — pump uten stopp; Onkel-Akan er selv med i gjengen, så 1. plassen
+  // der er hans). LG_KASSE_TAK>0 kan fortsatt aktivere gammel atferd ved behov.
+  const KASSETAK = Number(process.env.LG_KASSE_TAK || 0);
+  const kn = await page.evaluate(async () => { try { const d = await gPost('me'); return d && d.ok && d.gang ? { kasse: d.gang.kasse | 0, paid: d.gang.paid | 0 } : null } catch (_) { return null } });
+  const takNadd = !!(KASSETAK > 0 && kn && kn.paid >= KASSETAK);
+  if (takNadd) say('KASSETAK', 'pumping stoppet (tak satt via LG_KASSE_TAK)', kn);
+  if (!takNadd) {
   await globalThis.closeAll();
   await page.evaluate(() => { gjengDialog('k'); return 0 });
   await page.waitForSelector('#slip #gTGo', { timeout: 20000 });
@@ -233,7 +380,7 @@ if (STEPS.has('tribute')) {
   let paid = 0, n = 0, prev = G.respToday;
   while (n < 120) {
     const money = (await game()).money;
-    const amt = Math.min(G.respToday < G.respCap ? CHUNK : REST, money - KEEP);
+    const amt = Math.min(G.respToday < G.respCap ? CHUNK : REST, money - (slukt ? 2000000 : KEEP));
     if (amt < 1000) { say('TRIBUTE: tømt ned til arbeidskapitalen', money); break }
     const before = money;
     const msg = await page.evaluate(async a => {
@@ -259,7 +406,12 @@ if (STEPS.has('tribute')) {
   await globalThis.closeAll();
   G = await gang();
   say('TRIBUTE DONE', { respToday: G.respToday, respCap: G.respCap, paid, payments: n });
-  await bankPhase('etter-tributt');
+  await bankPhase(slukt ? 'slukt — uttak-ikke-innbetaling' : 'etter-tributt', false, slukt);
+  } else {
+  await globalThis.closeAll();
+  say('TRIBUTE DONE', { skippet: 'kassetak', kasse: kn && kn.kasse, paid: kn && kn.paid });
+  await bankPhase('kassetak — deposit-only', true);
+  }
   stWrite();
 }
 
@@ -369,5 +521,12 @@ if (STEPS.has('job') && G.job && !G.job.done && G.job.myToday < G.job.perDay) {
 await settle();
 stWrite();
 await page.evaluate(async () => { try { if (S && !S.over) saveGame(); await skyPush(S && S.imp ? 'saveI' : 'save'); await skyPush('prof') } catch (e) {} });
-say('END', await game(), G);
+const ekstra = await page.evaluate(() => { try { return {
+  swiss: (S.swiss && S.swiss.bal) | 0,
+  paaVei: (S.swiss && S.swiss.pend || []).reduce((x, p) => x + (p.a || 0), 0),
+  stv: S.stv ? { done: !!(S.stv.done || S.stv.won), mis: (S.stv.mis || 0) | 0, val: (typeof stvGoals === 'function') ? Math.round((stvGoals() || {}).val || 0) : 0 } : null,
+  slekt: S.dyn ? { fam: S.dyn.fam || '', nick: S.dyn.nick || '', fig: S.dyn.fig || '', done: !!S.dyn.done } : null,
+  aar: 1990 + Math.floor((S.day || 0) / 365)
+} } catch (_) { return null } });
+say('END', Object.assign({}, await game(), ekstra || {}), G);
 await browser.close();

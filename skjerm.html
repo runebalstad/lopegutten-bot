@@ -1,0 +1,48 @@
+<!doctype html><html lang="no"><meta charset="utf-8"><title>Live — Løpegutten drift</title>
+<style>
+:root{--bg:#0b0e11;--ka:#1d232b;--te:#dfe7ee;--ma:#7d8a97}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--te);font:14px system-ui,sans-serif;margin:0;padding:12px}
+h1{font-size:17px;margin:0 0 2px}.m{color:var(--ma);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:10px}
+.kort{background:var(--ka);border:1px solid #2a323c;border-radius:8px;overflow:hidden;cursor:pointer}
+.kort .h{display:flex;justify-content:space-between;padding:5px 8px;font-size:12px;background:#141920}
+.kort img{width:100%;display:block;background:#000;min-height:120px}
+.status{font-size:11px;color:var(--ma);padding:4px 8px}
+img.dod{opacity:.35}
+#stor{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:5}
+#stor img{max-width:96vw;max-height:88vh;border:1px solid #333;border-radius:6px}
+#stor .lukk{margin-top:8px;padding:6px 16px;background:#222;color:#eee;border:1px solid #444;border-radius:6px;cursor:pointer}
+label{font-size:12px;color:var(--ma);margin-left:10px}
+</style><body>
+<h1>🎥 Live fra driftsøktene</h1><span class="m" id="info"></span>
+<label><input type="checkbox" id="pause"> pause oppdatering</label>
+<div class="grid" id="rutenett"></div>
+<div id="stor"><img id="storImg"><button class="lukk" onclick="lukk()">lukk (Esc)</button></div>
+<script>
+const key=new URLSearchParams(location.search).get('key');
+const vis=14; // sekunder mellom småbilder
+const kortTall=KORTDATA;
+function imgTag(k,slot){return '<img loading="lazy" data-k="'+k+'" data-s="'+slot+'" src="/png?key='+key+'&kort='+k+'&slot='+slot+'&t=0" alt="'+k+'-'+slot+'">'}
+const r=document.getElementById('rutenett');
+r.innerHTML=Object.entries(kortTall).map(function(e){
+  const k=e[0],navn=e[1];
+  return '<div class="kort" onclick="stor(this)"><div class="h"><b>'+navn+'</b><span class="m">'+k.slice(0,4)+'</span></div><div style="display:flex;gap:1px">'+imgTag(k,'imp')+imgTag(k,'nor')+'</div><div class="status" data-s="'+k+'">…</div></div>';
+}).join('');
+document.querySelectorAll('img').forEach(function(im,i){
+  im.onerror=function(){im.classList.add('dod');const s=document.querySelector('.status[data-s="'+im.dataset.k+'"]');if(s)s.textContent='ingen økt akkurat nå'};
+  im.onload=function(){im.classList.remove('dod');const s=document.querySelector('.status[data-s="'+im.dataset.k+'"]');if(s)s.textContent='live ✓ '+new Date().toLocaleTimeString('nb-NO')};
+  setInterval(function(){if(!document.getElementById('pause').checked&&!im.classList.contains('dod')){im.src=im.src.split('&t=')[0]+'&t='+Date.now()}},(vis*1000)+(i%8)*450);
+});
+function stor(el){
+  const im=el.querySelector('img');
+  const big=document.getElementById('storImg');
+  big.src=im.src;big.dataset.k=im.dataset.k;big.dataset.s=im.dataset.s;
+  big.onerror=function(){};
+  document.getElementById('stor').style.display='flex';
+  clearInterval(window.storTimer);
+  window.storTimer=setInterval(function(){const b=document.getElementById('storImg');if(b.src&&!document.getElementById('pause').checked)b.src=b.src.split('&t=')[0]+'&t='+Date.now()},4000);
+}
+function lukk(){document.getElementById('stor').style.display='none';clearInterval(window.storTimer)}
+document.addEventListener('keydown',function(e){if(e.key==='Escape')lukk()});
+document.getElementById('info').textContent=Object.keys(kortTall).length+' kort × 2 økter · småbilder hvert '+vis+' s · stor visning hvert 4. s';
+</script></body></html>
