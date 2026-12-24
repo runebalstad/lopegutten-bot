@@ -565,34 +565,44 @@ async function gflStep(s) {
 // - Treneren for et lag i 2. divisjon (coach): før reise når vi ikke allerede har fri passering gjennom tollen
 async function favorUseStep(s) {
   if (s.rank < 5 || ST.favDay === s.day) return null;
-  const pickId = await X(() => {
+  const pick = await X(() => {
     if (typeof favOwed !== 'function' || typeof FAV_P === 'undefined' || !S) return null;
     const owed = favOwed();
     if (!owed.length) return null;
-    const has = id => owed.some(f => f.id === id) && FAV_P[id] && FAV_P[id].ok();
-    if (has('baker')) return 'baker'; // Haukli på sporet eller Lire følger etter
-    if (has('widow') && (S.heat || 0) >= 45) return 'widow'; // søkelys nærmer seg farefullt høyt
-    if (has('kiosk') && S.swe && S.swe.on && !S.swe.done && (S.swe.p || 0) > 0) return 'kiosk'; // Svensken i byen
-    if (has('pol') && S.case && S.case.on && !S.case.done && (S.case.pg || 0) > 0) return 'pol'; // sak/mappe aktiv
-    if (has('coach') && !(S.freePass > 0) && S.money > 1e6) return 'coach'; // fri passering neste reise
+    const leftOf = id => (owed.find(f => f.id === id) || {}).left | 0;
+    const has = id => leftOf(id) > 0 && FAV_P[id] && FAV_P[id].ok();
+    const hk = (S.haukli && S.haukli.lvl) | 0;
+    const tail = !!(S.flire && S.flire.tail && S.flire.tail > S.day);
+    // Bakermester Bøe: bruk når Haukli virkelig er på sporet (lvl >= 2, dvs. søkelys >= 60) eller Lire følger etter
+    if (has('baker') && (hk >= 2 || tail)) return { id: 'baker', left: leftOf('baker'), hk, heat: Math.round(S.heat || 0) };
+    if (has('widow') && (S.heat || 0) >= 45) return { id: 'widow', left: leftOf('widow'), hk, heat: Math.round(S.heat || 0) };
+    if (has('kiosk') && S.swe && S.swe.on && !S.swe.done && (S.swe.p || 0) > 0) return { id: 'kiosk', left: leftOf('kiosk'), hk, heat: Math.round(S.heat || 0) };
+    if (has('pol') && S.case && S.case.on && !S.case.done && (S.case.pg || 0) > 0) return { id: 'pol', left: leftOf('pol'), hk, heat: Math.round(S.heat || 0) };
+    if (has('coach') && !(S.freePass > 0) && S.money > 1e6) return { id: 'coach', left: leftOf('coach'), hk, heat: Math.round(S.heat || 0) };
     return null;
   });
-  if (!pickId) return null;
+  if (!pick) return null;
   ST.favDay = s.day;
   await closeAll();
   await X(() => { setTimeout(() => familyDialog(), 10) }); await sleep(1200);
-  const clicked = await X(id => { const b = document.querySelector(`#slip [data-fav="${id}"]:not([disabled])`); if (b) { b.click(); return true } return false }, pickId);
+  const clicked = await X(id => { const b = document.querySelector(`#slip [data-fav="${id}"]:not([disabled])`); if (b) { b.click(); return true } return false }, pick.id);
   if (!clicked) { await closeAll(); return null }
-  await sleep(900);
-  await X(() => {
-    const p = document.querySelector('#slip [data-ch="pay"]:not([disabled])') || document.querySelector('#slip [data-ch="thank"]:not([disabled])');
+  // Vent på at tjslip (favCall) åpner etter 120ms-timeouten i spillet
+  for (let k = 0; k < 10; k++) {
+    await sleep(200);
+    if (await X(() => !!document.querySelector('#slip.tjslip [data-ch]'))) break;
+  }
+  const ch = await X(() => {
+    const p = document.querySelector('#slip.tjslip [data-ch="pay"]:not([disabled])') || document.querySelector('#slip.tjslip [data-ch="thank"]:not([disabled])');
     if (p) p.click();
-    const ok = document.querySelector('#slip footer button.primary:not([disabled])');
-    if (ok) ok.click();
+    const ok = document.querySelector('#slip.tjslip footer button.primary:not([disabled])');
+    if (ok) { ok.click(); return p ? p.dataset.ch : 'ok' }
+    return 'no-ok';
   });
   await sleep(1000); await primaryClose(4); await closeAll();
-  log('tjeneste brukt: ' + pickId);
-  return 'fav-use ' + pickId;
+  const after = await X(id => { const o = typeof favOwed === 'function' ? favOwed().find(f => f.id === id) : null; return { left: o ? (o.left | 0) : 0, hk: (S.haukli && S.haukli.lvl) | 0, heat: Math.round(S.heat || 0) } }, pick.id);
+  log(`tjeneste brukt: ${pick.id} (${ch}, left ${pick.left}->${after.left}, hk ${pick.hk}->${after.hk}, heat ${pick.heat}->${after.heat})`);
+  return 'fav-use ' + pick.id;
 }
 
 // ---- Spania (Kapittel 2 · ★6) + Boris' ubåt ----
