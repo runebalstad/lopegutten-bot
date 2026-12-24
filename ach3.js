@@ -74,6 +74,7 @@
   async function stvStep() {
     try {
       const st = await X(() => { if (typeof stvOn !== 'function' || !S || !S.stv) return null; const v = S.stv, b = v.b || {};
+        const vifOwn = !!(S.vif && S.vif.own);
         const tak = window.__STV_TAK || 0;
         const g = (typeof stvGoals === 'function') ? stvGoals() : null;
         // Neste bygg/utbygging: alle 6 bygg (inkl. borerigg, lisens PL 069 og villa) til nivå 5 (STV_LV)
@@ -90,11 +91,20 @@
         }
         const allMax = typeof STV_T !== 'undefined' && STV_T.every(t => b[t.id] && stvBuilt(b[t.id]) && (b[t.id].lv | 0) >= STV_LV);
         const capDone = allMax || (tak > 0 && g && g.types >= 4 && g.val >= tak && !!v.won);
-        return { on: !!stvOn(), here: !!stvHere(), wh: (typeof stvWh === 'function') ? stvWh() : 0, capLeft: (typeof stvCapLeft === 'function') ? stvCapLeft() : 0, mis: v.mis | 0, done: !!v.won,
+        return { on: !!stvOn(), here: !!stvHere(), vifOwn, imp: !!S.imp, wh: (typeof stvWh === 'function') ? stvWh() : 0, capLeft: (typeof stvCapLeft === 'function') ? stvCapLeft() : 0, mis: v.mis | 0, done: !!v.won,
           goals: g, tip: !!(v.tip && v.tip.until > S.day), dagD: v.dagD | 0, money: Math.round(S.money), day: S.day,
           builds: Object.entries(b).filter(([, x]) => x && x.bld).map(([k, x]) => k + ':' + (x.bld.d0 + x.bld.dur - S.day)),
           next, allMax, capDone } });
       if (!st || !st.on) return null;
+      // Prioriter pengemaskinen (Vålerenga 540M) FØRST i Imperiet: aldri vask/bruk penger i Stavanger før Vålerenga er kjøpt!
+      if (st.imp && !st.vifOwn) {
+        if (st.here) {
+          await globalThis.closeAll();
+          await X(() => { try { stvHome() } catch (_) {} return 1 }); await globalThis.wait(900);
+          say('stv: drar hjem til Oslo — kjøper Vålerenga (540M) først'); return 'stv-hjem-vif';
+        }
+        return null;
+      }
       if (st.here) {
         // 1) Mongstad-tips når tilgjengelig (25 % rabatt på rigg+lisens)
         if (!st.tip && st.wh >= 35e6 && STV.tipD !== st.day) { STV.tipD = st.day; await X(() => { try { stvMongstad() } catch (_) {} return 1 }); return 'stv-mongstad' }
@@ -200,8 +210,8 @@
   // Åpner kjøpsvinduet mot Nederland (billigste LSD 0,4×87). buyDialog klikkes i buyDialogStep.
   async function volumeStep() {
     try {
-      const st = await X(() => { if (!S) return null; return { lsd: ((S.stash && S.stash.lsd) | 0) + ((S.inv && S.inv.lsd) | 0), kok: ((S.stash && S.stash.kok) | 0) + ((S.inv && S.inv.kok) | 0), money: Math.round(S.money), day: S.day, here: !!(bgHere && bgHere()) || !!(ktsHere && ktsHere()) || !!(nordHere && nordHere()) || !!(stvHere && stvHere()) } });
-      if (!st || st.here) return null;
+      const st = await X(() => { if (!S) return null; return { lsd: ((S.stash && S.stash.lsd) | 0) + ((S.inv && S.inv.lsd) | 0), kok: ((S.stash && S.stash.kok) | 0) + ((S.inv && S.inv.kok) | 0), money: Math.round(S.money), day: S.day, imp: !!S.imp, vifOwn: !!(S.vif && S.vif.own), here: !!(bgHere && bgHere()) || !!(ktsHere && ktsHere()) || !!(nordHere && nordHere()) || !!(stvHere && stvHere()) } });
+      if (!st || st.here || (st.imp && !st.vifOwn)) return null; // ikke hamstre LSD før Vålerenga (540M) er kjøpt
       const open = await X(() => { const v = document.querySelector('#veil'); return !!(v && !v.hidden && document.querySelector('#slip')) });
       if (open) return null; // aldri steng andres modaler
       if (st.lsd < 130000 && st.money > 2e7 && STV.lsdD !== st.day && !STV.want) {

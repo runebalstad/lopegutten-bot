@@ -361,9 +361,14 @@ const bankPhase = async (reason, noOut, slutt) => { // noOut: ingen 1-mrd-uttak;
       const dep = (!inn || slutt) ? 0 : Math.floor(S.money - keep);
       if (dep > 0) { S.money -= dep; S.swiss.bal += dep }
       let out = 0;
-      while (!noOut && S.swiss.bal > 0) {
-        const ut = slutt ? S.swiss.bal : chunk; // slutt: tøm HELE Zürich — småsaldoer under 1 mrd hang ellers der for alltid
-        if (!slutt && S.swiss.bal < chunk) break;
+      // Hvis Stavanger pågår (og ikke slutt-år), la hvite penger i Zürich ligge i fred for Stavanger-utbyggingen
+      const stvPaagar = !slutt && !!(S.imp && S.vif && S.vif.own && S.stv && !S.stv.won);
+      const hvitt = stvPaagar && typeof stvWh === 'function' ? stvWh() : 0;
+      const fritt = Math.max(0, (S.swiss.bal || 0) - hvitt);
+      while (!noOut && fritt - out > 0) {
+        const igjen = fritt - out;
+        const ut = slutt ? igjen : chunk; // slutt: tøm HELE Zürich — småsaldoer under 1 mrd hang ellers der for alltid
+        if (!slutt && igjen < chunk) break;
         S.swiss.bal -= ut; (S.swiss.pend ??= []).push({ a: Math.round(ut * 0.98), day: S.day + 7 }); out += ut;
       }
       return { sattInn: dep, tattUt: out, bal: S.swiss.bal, paaVei: (S.swiss.pend || []).reduce((x, p) => x + p.a, 0), haand: Math.round(S.money) };

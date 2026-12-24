@@ -210,7 +210,13 @@ async function ettersyn() {
         else neie.push('ubåt: Spania aldri åpnet (Tromsø må tas)');
       } catch (_) {}
       // by-status (følg med på erobringene)
-      const byer = { bydeler: Object.keys(S.dist || {}).length + '/6', tromso: S.trm ? (S.trm.st || 'startet') : 'ikke', bergen: S.bg ? (S.bg.on ? 'aktiv' : 'låst') : 'ikke', spania: S.sp ? (S.sp.open ? 'åpnet' : 'lukket') : 'lukket' };
+      const byer = {
+        bydeler: Object.keys(S.dist || {}).length + '/6',
+        vif: !!(S.vif && S.vif.own),
+        bergen: S.bg ? (S.bg.taken ? 'tatt' : S.bg.on ? 'aktiv' : 'låst') : 'ikke',
+        tromso: S.nord ? (S.nord.king ? 'konge' : 'aktiv') : 'ikke',
+        spania: S.sp ? (S.sp.sub ? 'ubåt' : S.sp.open ? 'åpnet' : 'lukket') : 'lukket',
+      };
       if (typeof render === 'function') try { render() } catch (_) {}
       return { kjopt, neie, kr: Math.round(S.money / 1e6) + 'M', byer };
     } catch (e) { return { feil: String(e).slice(0, 60) } }
@@ -236,13 +242,24 @@ async function reattach() {
   return true;
 }
 
-// ---- kassa-pump: Zürich tømmes + hånden over KEEP betales i 100 mill-pakker (gang.mjs-mønster)
+// ---- kassa-pump:
+//  1) Før Vålerenga (540M): trekk ut evt. småsaldoer fra Zürich så kortet når 540M raskere, og behold KEEP (600M) på hånden.
+//  2) Etter Vålerenga mens Stavanger bygger under LG_STV_TAK: IKKE tøm Zürich (ach3 vasker og bygger der), men pump alt kontant-overskudd over KEEP til gjengkassa.
+//  3) Etter Vålerenga + Stavanger ferdig/tak nådd: tøm også Zürich og pump alt over KEEP til gjengkassa uten tak.
 async function pump() {
   const r = await page.evaluate(async (keep) => {
     try {
       if (typeof S === 'undefined' || !S || S.over) return { tom: 'over' };
-      // Zürich: tøm alt (slutt-modus — småsaldoer skal ikke dø der)
-      if (S.swiss && S.swiss.bal > 0) { const ut = S.swiss.bal; S.swiss.bal = 0; (S.swiss.pend ??= []).push({ a: Math.round(ut * 0.98), day: S.day + 7 }) }
+      const vif = !!(S.vif && S.vif.own);
+      const tak = window.__STV_TAK || 0;
+      const stvVal = (typeof stvGoals === 'function') ? ((stvGoals() || {}).val || 0) : 0;
+      const allMax = typeof STV_T !== 'undefined' && STV_T.every(t => S.stv && S.stv.b && S.stv.b[t.id] && (S.stv.b[t.id].lv | 0) >= STV_LV);
+      const stvFerdig = !!(S.stv && S.stv.won && (allMax || (tak > 0 && stvVal >= tak)));
+      // Trekk kun ut Zürich når (a) vi mangler Vålerenga (trenger 540M på hånden!) ELLER (b) Stavanger er ferdig/ved taket
+      if ((!vif || stvFerdig) && S.swiss && S.swiss.bal > 0) {
+        const ut = S.swiss.bal; S.swiss.bal = 0; (S.swiss.pend ??= []).push({ a: Math.round(ut * 0.98), day: S.day + 7 });
+      }
+      if (!vif) return { spareVif: true, haand: Math.round(S.money), swiss: Math.round((S.swiss && S.swiss.bal) || 0) };
       let n = 0, betalt = 0;
       while (S.money > keep && n < 40) {
         gjengDialog('k');
@@ -259,7 +276,7 @@ async function pump() {
         betalt += amt; n++;
         await new Promise(r2 => setTimeout(r2, 400));
       }
-      return { betalt, betalinger: n, igjen: Math.round(S.money), vif: !!(S.vif && S.vif.own) };
+      return { betalt, betalinger: n, igjen: Math.round(S.money), vif, stvFerdig };
     } catch (e) { return { feil: String(e).slice(0, 60) } }
   }, KEEP);
   if (r && (r.betalt > 0 || r.feil || r.tom)) say('PUMP', r);
