@@ -53,8 +53,9 @@ const cdpEn = (port, sti) => new Promise((resolve, reject) => {
   });
   ws.on('open', () => send('Target.getTargets', {}));
 });
+const profilFor = (kort, slot) => kort === 'ONKEL' ? join(ROT, 'card-onkel') : join(ROT, 'card-' + kort + '-' + slot);
 const cdpHent = async (kort, slot) => {
-  const profil = join(ROT, 'card-' + kort + '-' + slot);
+  const profil = profilFor(kort, slot);
   const portfil = join(profil, 'DevToolsActivePort');
   if (!existsSync(portfil) || !(await kjorer(profil))) throw new Error('ingen kjorende okt for dette kortet');
   // startbeskyttelse: aldri CDP mot en økt i oppstartsfase (første ~50 s) — det var dette
@@ -73,6 +74,29 @@ const cdpHent = async (kort, slot) => {
   }
   throw sist || new Error('ukjent feil');
 };
+
+// Passive liste over aktive økter (kun 4-tegns prefiks + ONKEL, cache 5 s) så klienten slipper 404-spam
+let aktCache = { data: null, tid: 0 };
+async function aktiveSlots() {
+  if (aktCache.data && Date.now() - aktCache.tid < 5000) return aktCache.data;
+  const args = await new Promise(res => execFile('ps', ['-eo', 'args'], { maxBuffer: 8 * 1024 * 1024 }, (e, o) => res(String(o || ''))));
+  const klar = new Set(), starter = new Set();
+  const sjekk = (id, profil) => {
+    if (!args.includes('user-data-dir=' + profil)) return;
+    const pf = join(profil, 'DevToolsActivePort');
+    if (!existsSync(pf)) { starter.add(id); return }
+    try { (Date.now() - statSync(pf).mtimeMs < 50000 ? starter : klar).add(id) } catch (_) { starter.add(id) }
+  };
+  sjekk('ONKEL-imp', join(ROT, 'card-onkel'));
+  for (const k of Object.keys(KORT)) {
+    const p4 = k.slice(0, 4);
+    sjekk(p4 + '-imp', join(ROT, 'card-' + k + '-imp'));
+    sjekk(p4 + '-nor', join(ROT, 'card-' + k + '-nor'));
+  }
+  const data = { klar: [...klar], starter: [...starter], ts: Date.now() };
+  aktCache = { data, tid: Date.now() };
+  return data;
+}
 
 // ---------- CDP-økt med flere kommandoer (til «Overta»: klikk/tekst) ----------
 // Samme passiv-tilkobling som skjermbildene: DevToolsActivePort + pgrep-prosessjekk.
@@ -155,23 +179,31 @@ async function hent(kort, slot) {
 const SIDE = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'skjerm.html'), 'utf8');
 const EMBED = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'skjerm-embed.js'), 'utf8');
 const KORT = kortnavn();
+// Husregel 7: eksponer ALDRI fulle 12-tegns kortkoder i nettleser/DOM/URL — kun 4-tegns prefiks
+const KORT4 = Object.fromEntries(Object.entries(KORT).map(([k, v]) => [k.slice(0, 4), v]));
 
 createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
+  res.setHeader('access-control-allow-origin', '*');
   if (u.searchParams.get('key') !== NOKKEL) { res.statusCode = 404; return res.end('ikke funnet') }
   try {
     if (u.pathname === '/view') {
       res.setHeader('content-type', 'text/html; charset=utf-8');
-      return res.end(SIDE.replace('KORTDATA', JSON.stringify(KORT)));
+      return res.end(SIDE.replace('KORTDATA', JSON.stringify(KORT4)));
     }
     if (u.pathname === '/embed.js') {
       res.setHeader('content-type', 'application/javascript; charset=utf-8');
       res.setHeader('cache-control', 'no-store');
-      return res.end(EMBED.replace('KORTDATA', JSON.stringify(KORT)));
+      return res.end(EMBED.replace('KORTDATA', JSON.stringify(KORT4)));
     }
     if (u.pathname === '/api/kort') {
       res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify(KORT));
+      return res.end(JSON.stringify(KORT4));
+    }
+    if (u.pathname === '/api/aktive') {
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.setHeader('cache-control', 'no-store');
+      return res.end(JSON.stringify(await aktiveSlots()));
     }
     if (u.pathname === '/klikk' && req.method === 'POST') {
       res.setHeader('content-type', 'application/json; charset=utf-8');
@@ -196,8 +228,10 @@ createServer(async (req, res) => {
     if (u.pathname === '/png') {
       let kort = (u.searchParams.get('kort') || '').toUpperCase();
       const slot = u.searchParams.get('slot') === 'nor' ? 'nor' : 'imp';
-      if (/^[A-Z0-9]{4}$/.test(kort)) kort = Object.keys(KORT).find(k => k.startsWith(kort)) || kort;
-      if (!/^[A-Z0-9]{12}$/.test(kort) || !(kort in KORT)) { res.statusCode = 400; return res.end('ugyldig kort') }
+      if (kort !== 'ONKEL') {
+        if (/^[A-Z0-9]{4}$/.test(kort)) kort = Object.keys(KORT).find(k => k.startsWith(kort)) || kort;
+        if (!/^[A-Z0-9]{12}$/.test(kort) || !(kort in KORT)) { res.statusCode = 400; return res.end('ugyldig kort') }
+      }
       try {
         const buf = await hent(kort, slot);
         res.setHeader('content-type', 'image/jpeg');

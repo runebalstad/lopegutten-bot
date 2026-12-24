@@ -13,6 +13,7 @@ import WebSocket from 'ws';
 const ROT = join(homedir(), '.local/share/lopegutten-bot');
 const NATT = join(ROT, 'gang-natt');
 const LOGG = join(ROT, 'logs');
+const ONKEL = join(ROT, 'onkel');
 const REPO = '/home/ai/src/lopegutten-bot';
 const PORT = Number(process.env.LG_PANEL_PORT || 8091);
 
@@ -151,13 +152,65 @@ async function hentListenokkel() {
 
 async function driftStatus() {
   const nyeste = sistFil(ROT, /^drift-\d{4}-\d{2}-\d{2}\.log$/) || sistFil(NATT, /^drift-\d{4}-\d{2}-\d{2}\.log$/);
-  if (!nyeste) return { fil: null };
-  const txt = leseFil(nyeste.p, 250000);
+  const txt = nyeste ? leseFil(nyeste.p, 250000) : '';
   const d = parseDrift(txt);
+  // Slå sammen med live drift-imp.log (Imperiet-øktene: Zürich, penger, dag, Vålerenga, Stavanger)
+  const impFil = join(ROT, 'drift-imp.log');
+  if (existsSync(impFil)) {
+    const impTxt = leseFil(impFil, 500000);
+    for (const l of impTxt.split('\n')) {
+      const m = l.match(/^(\d\d:\d\d:\d\d)\s+\[([A-Z0-9]{4})\]\s+(.*)$/);
+      if (!m) continue;
+      const [, ts, kode, msg] = m;
+      const o = d.kort[kode] || (d.kort[kode] = {});
+      o.impSist = ts;
+      if (msg.startsWith('TICK ') || msg.startsWith('START ')) {
+        const jm = msg.match(/(\{.*\})/);
+        if (jm) try {
+          const j = JSON.parse(jm[1]);
+          o.imp = {
+            dag: j.day, aar: j.day != null ? 1990 + Math.floor(j.day / 365) : null,
+            penger: j.money, swiss: j.swiss, vif: !!j.vif, heat: j.heat, nick: j.nick, ts
+          };
+          if (o.dag == null || (j.day || 0) > (o.dag || 0)) { o.dag = j.day; o.aar = o.imp.aar }
+          if (o.penger == null || (j.money || 0) > (o.penger || 0)) o.penger = j.money;
+          if (Number.isFinite(j.swiss) && (o.swiss == null || j.swiss > o.swiss)) o.swiss = j.swiss;
+          if (o.rank == null) o.rank = 5;
+          if (!o.slekt && j.nick) o.slekt = { fam: '', nick: String(j.nick), fig: '', done: false };
+        } catch (_) {}
+      } else if (/A3 stv:/.test(msg)) {
+        o.stvTxt = msg.replace(/^A3 stv:\s*/, '').slice(0, 60);
+      } else if (/PUMP|TRIBUTE/i.test(msg)) {
+        const pm = msg.match(/"paid":(\d+),"payments":(\d+)/);
+        if (pm) { d.betalt += +pm[1]; d.betalinger += +pm[2] }
+      }
+    }
+  }
+  // Hent også dagens natt-tributt hvis logget i gang-natt/
+  const idag = new Date().toISOString().slice(0, 10);
+  const nattFil = join(NATT, 'drift-' + idag + '.log');
+  if (existsSync(nattFil) && (!nyeste || nyeste.p !== nattFil)) {
+    const nd = parseDrift(leseFil(nattFil, 200000));
+    d.betalt += nd.betalt; d.betalinger += nd.betalinger;
+  }
   const j = await kjor('journalctl', ['--user', '-u', 'gjeng-drift.service', '-n', '120', '-o', 'cat', '--no-pager']);
   const cy = j.ut.split('\n').filter(l => /CYKLE (start|ferdig|feil)/.test(l)).slice(-6);
   const end = (txt.match(/\] END /g) || []).length;
-  return { fil: nyeste.f, ...d, cykler: cy, loggTid: nyeste.m, end };
+  return { fil: nyeste ? nyeste.f : null, ...d, cykler: cy, loggTid: nyeste ? nyeste.m : 0, end };
+}
+
+// Hvilke kort/økter kjører akkurat nå (én rask ps-kjøring)
+async function liveProsesser() {
+  const r = await kjor('ps', ['-eo', 'args'], { maxBuffer: 8 * 1024 * 1024 });
+  const args = r.ut || '';
+  const imp = new Set(), nor = new Set();
+  for (const [full] of Object.entries(kortFull())) {
+    const p4 = full.slice(0, 4);
+    if (args.includes('card-' + full + '-imp')) imp.add(p4);
+    if (args.includes('card-' + full + '-nor')) nor.add(p4);
+  }
+  const onkelKjorer = /onkel\/ach-(?:imp|run)\.mjs/.test(args);
+  return { imp, nor, onkelKjorer };
 }
 
 // ---------- kortnavn ----------
@@ -222,11 +275,12 @@ function loggfiler() {
   legg(ROT, /^(drift|onkel|panel|manuell)[\w.-]*\.log$/);
   legg(NATT, /^(drift|dag|gang|toem|begge|kampdag)[\w.-]*\.log$/);
   legg(LOGG, /[\w.-]*\.log$/);
-  return ut.sort((a, b) => b.m - a.m).slice(0, 14).map(x => ({ navn: x.f, mappe: basename(dirname(x.p)), m: x.m }));
+  legg(ONKEL, /^(achimp|ach)\.out$/);
+  return ut.sort((a, b) => b.m - a.m).slice(0, 16).map(x => ({ navn: x.f, mappe: basename(dirname(x.p)), m: x.m }));
 }
 function loggfilVedNavn(navn) {
-  if (!/^[\w.-]+\.log$/.test(navn)) return null;
-  for (const mappe of [ROT, NATT, LOGG]) { const p = join(mappe, navn); if (existsSync(p)) return p }
+  if (!/^[\w.-]+\.(log|out)$/.test(navn)) return null;
+  for (const mappe of [ROT, NATT, LOGG, ONKEL]) { const p = join(mappe, navn); if (existsSync(p)) return p }
   return null;
 }
 
@@ -252,7 +306,8 @@ const dagF = n => Number(n) >= 1e4 ? krF(n) : String(n);
 const rad = (r, verdiRaw, verdiTxt, ekstra, ident) => {
   // meg = raden eies av pid-en vi hentet med · onkel = Onkel-Akan-slekta (alene om 1. plass) · gjeng = ØBB-gjengkort
   const navn = String(r.name || '');
-  return { navn, tag: String(r.tag || ''), verdiRaw: verdiRaw == null ? null : Number(verdiRaw), verdiTxt: verdiTxt == null ? '—' : String(verdiTxt), ekstra: ekstra || '', meg: !!r.me, onkel: /^onkel-akan$/i.test(navn), gjeng: ident.gjengNavn.some(n => n.toLowerCase() === navn.toLowerCase()) || String(r.tag || '') === ident.gjengTag };
+  const onkel = /^onkel-akan$/i.test(navn);
+  return { navn, tag: String(r.tag || ''), verdiRaw: verdiRaw == null ? null : Number(verdiRaw), verdiTxt: verdiTxt == null ? '—' : String(verdiTxt), ekstra: ekstra || '', meg: !!r.me, onkel, gjeng: !onkel && (ident.gjengNavn.some(n => n.toLowerCase() === navn.toLowerCase()) || String(r.tag || '') === ident.gjengTag) };
 };
 const rader = (rs, ident, verdi, fmt, ekstra, maks = 20) => (rs || []).slice(0, maks).map(x => rad(x, x[verdi], fmt(x[verdi]), typeof ekstra === 'function' ? ekstra(x) : (ekstra || ''), ident));
 async function hentTopplister() {
@@ -269,7 +324,7 @@ async function hentTopplister() {
     const jobber = [
       wrap('n600', async () => { const d = await hentJSON('/top.php' + (p ? '?pid=' + encodeURIComponent(p.pid) : '')); if (!d.rows) throw new Error(d.err || 'tomt'); return { tittel: '600 Gjennom tidene', deler: [{ tittel: 'Mest makt', rader: rader(d.rows, ident, 'makt', krF, x => (x.champ ? '★' + (x.champ > 1 ? x.champ : '') + ' ' : '') + String(x.rankName || '')) }] } }),
       wrap('h601', async () => { const d = await hentJSON('/hall.php'); const deler = []; if (d.weeks && d.weeks.length) deler.push({ tittel: 'Ukas beste – vinnere', rader: d.weeks.slice(0, 12).map(w => rad({ name: w.name }, w.makt, krF(w.makt), 'uke ' + (w.no || '?'), ident)) }); for (const s of (d.hall || []).slice(0, 4)) deler.push({ tittel: String(s.label || s.season || ''), rader: (s.top || []).slice(0, 3).map(x => rad(x, x.makt, krF(x.makt), (x.bad & 2 ? '⚖ ' : '') + (x.bad & 4 ? '♛ ' : ''), ident)) }); if (!deler.length) throw new Error('ingen sesonger ferdig'); return { tittel: '601 Gudfedrene (hall)', deler } }),
-      wrap('f602', async () => { const d = await hentJSON('/fast.php' + (p ? '?pid=' + encodeURIComponent(p.pid) : '')); if (!d.rows) throw new Error(d.err || 'tomt'); return { tittel: '602 Raskest til Gudfar', deler: [{ tittel: 'Flest dager til gudfar', rader: rader(d.rows, ident, 'gfd', dagF) }] } }),
+      wrap('f602', async () => { const d = await hentJSON('/fast.php' + (p ? '?pid=' + encodeURIComponent(p.pid) : '')); if (!d.rows) throw new Error(d.err || 'tomt'); return { tittel: '602 Raskest til Gudfar', deler: [{ tittel: 'Færrest dager til gudfar', rader: rader(d.rows, ident, 'gfd', dagF) }] } }),
       wrap('u603', async () => { const d = await hentJSON('/uke.php' + (p ? '?pid=' + encodeURIComponent(p.pid) : '')); const rows = d.rows || []; if (!rows.length) throw new Error(d.on ? 'tom' : 'ingen uke pågår'); const gain = rows.some(x => x.gain != null); return { tittel: '603 Ukas beste' + (gain ? ' · uke ' + (d.no || '?') + (d.final ? ' (ferdig)' : '') : ' · Ukens Oslo uke ' + (d.no || '?')), deler: [{ tittel: gain ? 'makt tjent pr. uke' : 'ukens oslo', rader: rows.slice(0, 20).map(x => gain ? rad(x, x.gain, '+' + krF(x.gain), String(x.rankName || ''), ident) : rad(x, x.makt, krF(x.makt), (x.first ? '① ' : '') + (x.tries || 1) + ' fors.', ident)) }] } }),
       wrap('g604', async () => { kreverNokkel(); const d = await hentJSON('/gjeng.php', { a: 'lists', pid: p.pid, key: p.key, pname: nk.navn || '' }); if (!d || !d.ok) throw new Error((d && d.err) || 'gjeng-lister nei'); const deler = []; for (const [t, k, f] of [['Rikeste gjeng', 'rich', x => 'kr ' + krF(x.v)], ['Rikeste denne måneden', 'richMonth', x => 'kr ' + krF(x.v)], ['Månedens gjenger', 'month', x => krF(x.v)], ['Gjengranger', 'ranks', x => krF(x.v)]]) if (d[k] && d[k].length) deler.push({ tittel: t, rader: d[k].slice(0, 20).map(x => rad({ ...x, name: x.name || x.tag }, x.v, f(x), String(x.rankName || '') || (x.n != null ? x.n + '/8' : ''), ident)) }); if (!deler.length) throw new Error('tomt'); return { tittel: '604 Rikeste gjeng', deler, raa: { rich: (d.rich || []).map(g => ({ navn: g.name || g.tag, tag: g.tag, v: g.v })) } } }),
       wrap('sp605', async () => { kreverNokkel(); const d = await hentJSON('/spliste.php', { a: 'top', pid: p.pid, key: p.key }); const deler = []; if (d.top && d.top.length) deler.push({ tittel: 'Mest tjent', rader: d.top.slice(0, 15).map(x => rad(x, x.pf, krF(x.pf), '', ident)) }); if (d.gangs && d.gangs.length) deler.push({ tittel: 'Gjengene', rader: d.gangs.slice(0, 15).map(g => rad({ ...g, name: g.name || g.tag }, g.pf, krF(g.pf), g.n != null ? g.n + ' stk' : '', ident)) }); if (!deler.length) throw new Error(d.err || 'tomt'); return { tittel: '605 Spania · hasj', deler } }),
@@ -350,23 +405,59 @@ async function proxySkjerm(sti, body) {
   return r.ut || '{"ok":false,"err":"skjerm-tjenesten svarte ikke"}';
 }
 const lesBody = req => new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e6) req.destroy() }); req.on('end', () => { try { r(JSON.parse(b || '{}')) } catch (_) { r({}) } }); req.on('error', () => r({})) });
-// ---------- Onkel-Akan ----------
-function onkel() {
-  const rap = join(REPO, 'subagent-onkel-rapport.md');
-  const logg = sistFil(ROT, /^onkel[\w.-]*\.log$/);
-  const r = { rapport: existsSync(rap) ? tailLinjer(rap, 25).join('\n') : '(ingen rapport ennå)', rapportTid: existsSync(rap) ? statSync(rap).mtimeMs : 0 };
-  if (logg) { r.loggNavn = logg.f; r.logg = tailLinjer(logg.p, 25).join('\n'); r.loggTid = logg.m }
+// ---------- Onkel-Akan (live fra onkel/achimp.out + logs/akan-loop.log) ----------
+function onkel(kjorer) {
+  const impFil = join(ONKEL, 'achimp.out');
+  const loopFil = join(LOGG, 'akan-loop.log');
+  const r = { kjorer: !!kjorer, live: null, loggNavn: null, logg: '', loggTid: 0, loopTid: 0 };
+  if (existsSync(loopFil)) r.loopTid = statSync(loopFil).mtimeMs;
+  if (existsSync(impFil)) {
+    r.loggNavn = 'achimp.out';
+    r.loggTid = statSync(impFil).mtimeMs;
+    const raw = leseFil(impFil, 200000);
+    const linjer = raw.split('\n').filter(Boolean);
+    const live = {};
+    for (const l of linjer) {
+      const tm = l.match(/^(\d\d:\d\d:\d\d)\s+TICK\s+(\{.*?\})\s+(\{.*\})$/);
+      if (tm) {
+        try {
+          const a = JSON.parse(tm[2]), b = JSON.parse(tm[3]);
+          Object.assign(live, {
+            ts: tm[1], nick: a.nick, day: a.day, money: a.money, heat: a.heat,
+            achN: b.achN, wh: b.wh,
+            stv: b.stv ? { won: !!b.stv.won, mis: b.stv.mis | 0, val: b.goals && b.goals.val, types: b.goals && b.goals.types, builds: b.stv.builds || [] } : null,
+            fbDone: b.fb && b.fb.done ? Object.keys(b.fb.done) : [],
+            fbCur: b.fb && b.fb.cur ? b.fb.cur : null,
+          });
+        } catch (_) {}
+        continue;
+      }
+      const sm = l.match(/^(\d\d:\d\d:\d\d)\s+START\s+(\{.*\})$/);
+      if (sm) try { const a = JSON.parse(sm[2]); Object.assign(live, { ts: sm[1], nick: a.nick, day: a.day, money: a.money, heat: a.heat }) } catch (_) {}
+      const bm = l.match(/^(\d\d:\d\d:\d\d)\s+EX bank .* -> (\{.*\})$/);
+      if (bm) try { const a = JSON.parse(bm[2]); live.money = a.m; live.bal = a.bal; live.ts = bm[1] } catch (_) {}
+    }
+    if (Object.keys(live).length) r.live = live;
+    // Vis siste 24 informative linjer (uten ren HB/LEVER-fullt-støy)
+    const pene = linjer.filter(l => !/^\d\d:\d\d:\d\d (?:HB|EX LEVER selgerne har .* – fullt|EX bet skip:)/.test(l));
+    r.logg = pene.slice(-24).join('\n');
+  }
   return r;
 }
 
 // ---------- samle-status ----------
 async function status() {
-  const [u, d] = await Promise.all([units(), driftStatus()]);
+  const [u, d, lp] = await Promise.all([units(), driftStatus(), liveProsesser()]);
   let norgesTxt = '';
   try { norgesTxt = await hentNorges() } catch (_) {}
   const navn = kortnavn();
-  const kort = Object.entries(d.kort || {}).map(([kode, v]) => ({ kode, navn: navn[kode] || kode.slice(0, 4), ...v })).sort((a, b) => (a.navn > b.navn ? 1 : -1));
-  return { naa: Date.now(), units: u, drift: { fil: d.fil, tell: d.tell, betalt: d.betalt, betalinger: d.betalinger, cykler: d.cykler, loggTid: d.loggTid, end: d.end }, kort, kassa: lesKassa(), norges: norgesTxt, onkel: onkel(), loggfiler: loggfiler() };
+  // Ta med ALLE kort fra cards.txt (også de uten END-linje i dagens nor-logg, f.eks. Bäck)
+  const alleKoder = new Set([...Object.keys(navn), ...Object.keys(d.kort || {})]);
+  const kort = [...alleKoder].map(kode => {
+    const v = (d.kort && d.kort[kode]) || {};
+    return { kode, navn: navn[kode] || kode.slice(0, 4), ...v, impLive: lp.imp.has(kode), norLive: lp.nor.has(kode) };
+  }).sort((a, b) => a.navn.localeCompare(b.navn, 'nb'));
+  return { naa: Date.now(), units: u, drift: { fil: d.fil, tell: d.tell, betalt: d.betalt, betalinger: d.betalinger, cykler: d.cykler, loggTid: d.loggTid, end: d.end, impAktive: lp.imp.size, norAktive: lp.nor.size }, kort, kassa: lesKassa(), norges: norgesTxt, onkel: onkel(lp.onkelKjorer), loggfiler: loggfiler() };
 }
 
 // ---------- GUI ----------
@@ -419,7 +510,7 @@ createServer(async (req, res) => {
       const b = await lesBody(req);
       const videre = sti === '/api/klikk' ? '/klikk' : '/tekst';
       res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(await proxySkjerm(videre, { kort: String(b.kort || ''), slot: String(b.slot || ''), x: Number(b.x), y: Number(b.y), tekst: String(b.tekst || '') }));
+      return res.end(await proxySkjerm(videre, { kort: String(b.kort || ''), slot: String(b.slot || ''), x: Number(b.x), y: Number(b.y), w: Number(b.w), h: Number(b.h), tekst: String(b.tekst || '') }));
     }
     res.statusCode = 404; res.end('ikke funnet');
   } catch (e) { res.statusCode = 500; res.end('feil: ' + e) }

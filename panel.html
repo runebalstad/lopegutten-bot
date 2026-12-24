@@ -46,7 +46,7 @@ a{color:var(--bl)}
   background:#030504;border:1px solid var(--ka2);border-bottom:3px double var(--gr);padding:8px 12px;border-radius:4px}
 .mast-merke{display:flex;align-items:center;gap:10px;font-family:var(--mono)}
 .sidetall{background:var(--gr);color:#04120a;font-weight:800;padding:2px 8px;border-radius:2px;letter-spacing:.08em;font-size:14px}
-.mast-tittel{font-weight:800;letter-spacing:.22em;font-size:16px;color:var(--te);text-shadow:0 0 10px rgba(74,222,128,.35)}
+.mast-tittel{margin:0;font-weight:800;letter-spacing:.22em;font-size:16px;color:var(--te);text-shadow:0 0 10px rgba(74,222,128,.35)}
 .mast-undertekst{color:var(--ma);font-size:10.5px;letter-spacing:.28em}
 .mast-hoyre{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .klokke{font:700 15px var(--mono);color:var(--gr);font-variant-numeric:tabular-nums;text-shadow:0 0 8px rgba(74,222,128,.4)}
@@ -97,10 +97,15 @@ th[aria-sort="descending"] button.sort:after{content:'▼'}
 .unders{display:block;font-size:10px;color:var(--ma);font-family:var(--mono)}
 
 /* ===== Styring per kort (Kjør nå / Overta) ===== */
-.styrknapp{padding:3px 8px;font-size:11px;margin:1px 2px 1px 0}
+.styr-rad{display:inline-flex;gap:6px;align-items:center}
+.styrknapp{padding:3px 8px;font-size:11px;margin:0}
+.liveprikk{display:inline-block;padding:1px 5px;margin-left:5px;border-radius:2px;font:700 9.5px var(--mono);background:#0d2418;border:1px solid #1d4d2e;color:var(--gr);vertical-align:middle}
+.liveprikk.nor{background:#0f1f2b;border-color:#22475c;color:var(--bl)}
 .hovedknapp{font-size:13px;padding:6px 14px;background:#0e2a18;border-color:#2ea45a;color:#5ef296;font-weight:bold;cursor:pointer}
 .hovedknapp:hover{background:#144d2b}
 .styrknapp.fare{border-color:#574312}
+details.raabox{margin-top:8px}
+details.raabox summary{cursor:pointer;color:var(--ma);font:11px var(--mono)}
 
 /* ===== Slekt-nedtrekk (egen popup, ren DOM — details/summary er upraktisk i tabellcelle) ===== */
 .slektknapp{padding:2px 8px;font-size:11px;font-family:var(--mono);max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -195,7 +200,7 @@ footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px soli
 <header class="mast">
   <div class="mast-merke">
     <span class="sidetall">P600</span>
-    <span class="mast-tittel">LØPEGUTTEN</span>
+    <h1 class="mast-tittel">LØPEGUTTEN</h1>
     <span class="mast-undertekst">DRIFTSKONTROLL · TEKST-TV</span>
   </div>
   <div class="mast-hoyre">
@@ -245,9 +250,9 @@ footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px soli
 </div>
 </div>
 <div>
-<h2>Onkel-Akan-jobben <span class="linje">Stavanger + rekordsalg · telegram</span></h2>
+<h2>Onkel-Akan <span class="linje">live · achimp.out</span></h2>
 <div id=onkelkort class="onkelkort-rad" aria-label="Onkel-status"></div>
-<pre id=onkel class=telegram>—</pre>
+<pre id=onkel style="max-height:300px">—</pre>
 </div>
 </div>
 
@@ -263,7 +268,7 @@ footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px soli
   <select id=loggvelg onchange="visLogg()" aria-label="Velg loggfil"></select>
   <label for="loggfilter" class="linje">Filter:</label>
   <input type="search" id="loggfilter" placeholder="fritekst …" aria-label="Filtrer logglinjer på fritekst" oninput="visLogg()">
-  <button id="folgknapp" aria-label="Scroll loggen til bunnen" onclick="folgBunn()" title="Hopp til bunnen">↓ bunn</button>
+  <button id="folgknapp" aria-label="Scroll loggen til bunnen" onclick="folg()" title="Hopp til bunnen">↓ bunn</button>
   <span class="linje" id="folginfo">følger bunnen</span>
 </div>
 <pre id=logg>—</pre>
@@ -387,7 +392,8 @@ async function oppdater(){
 
   /* hero: drift */
   $('c-drift').innerHTML=pill(u.drift==='active'?'KJØRER':'STOPPET',u.drift==='active'?'ok':'feil');
-  $('c-driftsub').textContent='nattjobb: '+(u.natt==='active'?'kjører':'stanset (normalt om dagen)');
+  const liveTxt=(d.impAktive!=null||d.norAktive!=null)?((d.impAktive||0)+' imp · '+(d.norAktive||0)+' nor live · '):'';
+  $('c-driftsub').textContent=liveTxt+'nattjobb: '+(u.natt==='active'?'kjører':'stanset (normalt om dagen)');
 
   /* hero: sist syklus */
   const syk=d.cykler&&d.cykler.length?d.cykler[d.cykler.length-1]:'';
@@ -413,13 +419,26 @@ async function oppdater(){
 
   renderKassa(s);
 
-  /* onkel-telegram */
-  const rap=s.onkel.rapport||'(ingen rapport ennå)',lg=s.onkel.logg||'';
-  const hel=rap+(lg?('\n---- '+s.onkel.loggNavn+' ----\n'+lg):'');
-  $('c-onkel').innerHTML=onkelStatusPill(hel);
-  $('c-onkelsub').textContent='rapport '+(s.onkel.rapportTid?relTid(s.onkel.rapportTid):'aldri')+' · logg '+(s.onkel.loggTid?relTid(s.onkel.loggTid):'aldri');
-  $('onkelkort').innerHTML=onkelKort(hel).map(k=>'<span class="onkelkort'+(k.ok?'':' nei')+'">'+esc(k.t)+' <b>'+esc(k.v)+'</b>'+(k.ok?' ✔':'')+'</span>').join('')||'<span class="linje">ingen bygg-/verdi-/rekordtall funnet ennå</span>';
-  $('onkel').textContent=hel;
+  /* onkel-akan (live telemetri fra achimp.out) */
+  const onk=s.onkel||{}, lv=onk.live;
+  $('c-onkel').innerHTML=onk.kjorer?pill('KJØRER LIVE','ok'):pill('STOPPET','feil');
+  const subDeler=[];
+  if(lv&&lv.day!=null)subDeler.push('dag '+fmtFull(lv.day));
+  if(lv&&(lv.bal!=null||lv.wh!=null))subDeler.push('Zürich '+fmtKort(lv.bal!=null?lv.bal:lv.wh));
+  if(lv&&lv.heat!=null)subDeler.push('søkelys '+lv.heat);
+  subDeler.push('logg '+(onk.loggTid?relTid(onk.loggTid):'aldri'));
+  $('c-onkelsub').textContent=subDeler.join(' · ');
+  const kortene=[];
+  if(lv){
+    if(lv.money!=null)kortene.push({t:'Kontant',v:fmtKort(lv.money),ok:true});
+    if(lv.bal!=null)kortene.push({t:'Zürich',v:fmtKort(lv.bal),ok:true});
+    if(lv.wh!=null)kortene.push({t:'Hvitt',v:fmtKort(lv.wh),ok:lv.wh>=1e9});
+    if(lv.stv)kortene.push({t:'Stavanger',v:fmtKort(lv.stv.val)+(lv.stv.types!=null?' ('+lv.stv.types+'/4)':''),ok:!!lv.stv.won});
+    if(lv.achN!=null)kortene.push({t:'Prestasjoner',v:String(lv.achN),ok:lv.achN>=261});
+    if(lv.fbDone&&lv.fbDone.length)kortene.push({t:'Bestillinger',v:lv.fbDone.join(', '),ok:true});
+  }
+  $('onkelkort').innerHTML=kortene.map(k=>'<span class="onkelkort'+(k.ok?'':' nei')+'">'+esc(k.t)+' <b>'+esc(k.v)+'</b>'+(k.ok?' ✔':'')+'</span>').join('')||'<span class="linje">venter på første TICK fra achimp.out …</span>';
+  $('onkel').textContent=onk.logg||'(ingen live-logg funnet i onkel/achimp.out)';
 
   /* norgeslista (offentlig tekst) — vises i «Norgeslista»-fanen under Topplister */
   norgesTekst=s.norges||'';
@@ -459,10 +478,10 @@ function zurichCelle(k){
   return h;
 }
 function stvCelle(k){
-  if(!k.stv)return '<span class="muted">—</span>';
-  if(k.stv.done)return '<span class="pill ok" title="Stavanger-fullført (oljebaron)">✔</span>';
-  if(k.stv.mis)return '<span class="pill advar" title="Stavanger: '+k.stv.mis+' mistanke">mis '+(k.stv.mis|0)+'</span>';
-  return '<span class="muted" title="Stavanger startet, ingen mistanke ennå">—</span>';
+  if(k.stv&&k.stv.done)return '<span class="pill ok" title="Stavanger-fullført (oljebaron)">✔</span>';
+  if(k.stv&&k.stv.mis)return '<span class="pill advar" title="Stavanger: '+k.stv.mis+' mistanke">mis '+(k.stv.mis|0)+'</span>';
+  if(k.stvTxt)return '<span class="linje" title="'+esc(k.stvTxt)+'">'+esc(k.stvTxt.slice(0,22))+'</span>';
+  return '<span class="muted">—</span>';
 }
 function slektCelle(k){
   if(!k.slekt)return '<span class="muted">—</span>';
@@ -483,7 +502,8 @@ function renderKort(){
   document.querySelector('#korttab tbody').innerHTML=kol.map(k=>{
     const jp=jobbPct(k);
     const advarsel=(k.spawnFeil?' <span class="pill feil" title="'+esc(k.spawnFeilTxt||'spawn-feil')+'">⚠ '+k.spawnFeil+'</span>':'');
-    return '<tr><td>'+esc(k.navn)+advarsel+'</td>'+
+    const liveBadge=(k.impLive?'<span class="liveprikk" title="Imperiet-økt kjører nå">IMP</span>':'')+(k.norLive?'<span class="liveprikk nor" title="Normal-økt kjører nå">NOR</span>':'');
+    return '<tr><td>'+esc(k.navn)+liveBadge+advarsel+'</td>'+
       '<td class="num">'+fmtFull(k.dag)+(k.aar?' <span class="unders">år '+fmtFull(k.aar)+'</span>':'')+'</td>'+
       '<td class="num kol-belop">'+belop(k.penger)+'</td>'+
       '<td>'+(k.rank===5?'Gudfar':esc(String(k.rank??'—')))+'</td>'+
@@ -491,10 +511,10 @@ function renderKort(){
       '<td>'+stvCelle(k)+'</td>'+
       '<td>'+slektCelle(k)+(k.slukt?' <span class="unders" title="SLUKT: siste spilleår — ingen nye Zürich-innbetalinger">slutt</span>':'')+'</td>'+
       '<td class="num">'+respCelle(k)+'</td>'+
-      '<td>'+(k.jobb?'<span title="'+esc(jobbTittel(k))+'">'+esc(k.jobb.kind)+' <span class="num '+fargePct(jp)+'">'+jp+' %</span><span class="mini" aria-hidden="true"><i class="'+fargePct(jp)+'" style="width:'+jp+'%"></i></span></span>':'<span class="muted">—</span>')+'</td>'+
+      '<td>'+(k.jobb?'<span title="'+esc(jobbTittel(k))+'">'+esc(k.jobb.kind)+' <span class="num '+fargePct(jp)+'">'+jp+'\u00a0%</span><span class="mini" aria-hidden="true"><i class="'+fargePct(jp)+'" style="width:'+jp+'%"></i></span></span>':'<span class="muted">—</span>')+'</td>'+
       '<td class="num">'+esc(String(k.ach??'—'))+(k.funksjoner?' ✔':'')+'</td>'+
-      '<td><button type="button" class="styrknapp" data-kjor="'+esc(k.kode)+'" aria-label="Kjør '+esc(k.navn)+' nå">Kjør nå</button>'+
-      '<button type="button" class="styrknapp fare" data-overta="'+esc(k.kode)+'" data-navn="'+esc(k.navn)+'" aria-label="Overta '+esc(k.navn)+'">Overta</button></td></tr>';
+      '<td><span class="styr-rad"><button type="button" class="styrknapp" data-kjor="'+esc(k.kode)+'" aria-label="Kjør '+esc(k.navn)+' nå">Kjør nå</button>'+
+      '<button type="button" class="styrknapp fare" data-overta="'+esc(k.kode)+'" data-navn="'+esc(k.navn)+'" aria-label="Overta '+esc(k.navn)+'">Overta</button></span></td></tr>';
   }).join('');
   document.querySelectorAll('#korttab th').forEach(th=>{
     const kn=th.querySelector('.sort');
@@ -515,11 +535,12 @@ function renderKassa(s){
   $('c-kassa').title=n!=null?fmtFull(n)+' kr':'';
   if(n!=null){
     const pct=Math.min(100,n/FRP_KR*100), forbi=n>=FRP_KR;
+    const pctStr=(pct<1?pct.toFixed(2):pct.toFixed(1))+'\u00a0%';
     $('c-kassatak').innerHTML=
-      '<div class="takmaal" role="img" aria-label="Kasse '+(forbi?'forbi FRP':(pct<1?pct.toFixed(2):pct.toFixed(1))+' prosent av FRPs 118 100 mrd')+'"><i style="width:'+Math.max(0.5,pct).toFixed(1)+'%"></i></div>'+
-      '<div class="linje undertekst">'+(forbi?'🏆 forbi FRP — 1. plassen er Onkel-Akans!':'FRP fører med 118 100 mrd — ingen tak, 1. plassen er Onkel-Akans')+' · ØBB på '+(pct<1?pct.toFixed(2):pct.toFixed(1))+' %</div>';
+      '<div class="takmaal" role="img" aria-label="Kasse '+(forbi?'forbi FRP':pctStr+' av FRPs 118 100 mrd')+'"><i style="width:'+Math.max(0.5,pct).toFixed(1)+'%"></i></div>'+
+      '<div class="linje undertekst">'+(forbi?'🏆 forbi FRP — 1. plassen er Onkel-Akans!':'FRP fører med 118\u00a0100 mrd — ingen tak, 1. plassen er Onkel-Akans')+' · ØBB på '+pctStr+'</div>';
   }else{
-    $('c-kassatak').innerHTML='<div class="linje undertekst">aldri målt — FRP fører med 118 100 mrd, ingen tak (1. plassen er Onkel-Akans)</div>';
+    $('c-kassatak').innerHTML='<div class="linje undertekst">aldri målt — FRP fører med 118\u00a0100 mrd, ingen tak (1. plassen er Onkel-Akans)</div>';
   }
   const sparkHtml=spark();
   $('kassa').innerHTML=
@@ -527,7 +548,7 @@ function renderKassa(s){
       '<div class="linje undertekst">fullt: '+esc(ka.kasse!=null?fmtFull(kassaVerdi(ka)):ka.kasse)+' kr · innbetalt: '+(ka.paid?belop(parseBelop(ka.paid)):'—')+
       ' · målt '+new Date(ka.tid).toLocaleString('nb-NO')+' ('+relTid(ka.tid)+')'+(ka.hint?' · '+esc(ka.hint):'')+'</div>'):'aldri målt — trykk «Mål kassa nå»')+
     '<h3 style="margin:10px 0 0">Siste målinger</h3>'+sparkHtml+
-    (ka&&ka.raa?'<pre style="max-height:90px;font-size:11px">'+esc(ka.raa)+'</pre>':'');
+    (ka&&ka.raa?'<details class="raabox"><summary>Vis råmåling fra probe</summary><pre style="max-height:100px;font-size:11px">'+esc(ka.raa)+'</pre></details>':'');
 }
 function spark(){
   const m=hist.map(x=>({t:x.tid,v:kassaVerdi(x)})).filter(x=>x.v!=null);
@@ -609,12 +630,15 @@ async function maalKassa(){
 }
 
 /* ---------- Topplister (faner) ---------- */
-const TOPP_FANER=[['n600','600'],['h601','601'],['f602','602'],['u603','603'],['g604','604'],['sp605','605'],['g606','606'],['norges','Norgeslista'],['rk','Rekordsalg'],['stv','Stavanger'],['fame','fame']];
+const TOPP_FANER=[['n600','600'],['h601','601'],['f602','602'],['u603','603'],['g604','604'],['sp605','605 Spania'],['krs605','605 K-Town'],['g606','606'],['norges','Norgeslista'],['rk','Rekordsalg'],['stv','Stavanger'],['fame','fame']];
 function byggFaner(){
-  if(toppFanerBygd)return;
-  $('toppFaner').innerHTML=TOPP_FANER.map(([id,n])=>'<button type="button" class="fane" role="tab" data-fane="'+id+'" aria-selected="'+(id===toppAktiv)+'" aria-controls="toppInnhold">'+n+'</button>').join('');
-  $('toppFaner').querySelectorAll('.fane').forEach(b=>b.addEventListener('click',()=>{toppAktiv=b.dataset.fane;byggFaner();renderTopp()}));
-  toppFanerBygd=true;
+  if(!toppFanerBygd){
+    $('toppFaner').innerHTML=TOPP_FANER.map(([id,n])=>'<button type="button" class="fane" role="tab" data-fane="'+id+'" aria-selected="'+(id===toppAktiv)+'" aria-controls="toppInnhold">'+n+'</button>').join('');
+    $('toppFaner').querySelectorAll('.fane').forEach(b=>b.addEventListener('click',()=>{toppAktiv=b.dataset.fane;byggFaner();renderTopp()}));
+    toppFanerBygd=true;
+  } else {
+    $('toppFaner').querySelectorAll('.fane').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.fane===toppAktiv)));
+  }
 }
 function trow(r,i){
   const cls=(r.onkel?' onkel':'')+(r.gjeng?' gjeng':'')+((r.meg&&!r.onkel&&!r.gjeng)?' meg':'');
