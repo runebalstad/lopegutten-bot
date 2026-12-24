@@ -405,16 +405,18 @@ if (STEPS.has('tribute')) {
   await page.waitForSelector('#slip #gTGo', { timeout: 20000 });
   const CHUNK = Number(process.env.LG_TRIBUTE_CHUNK || 1e7); // pakke-størrelse i respekt-fasen
   const REST = Number(process.env.LG_TRIBUTE_REST || 1e8);   // pakke-størrelse etter taket (tømming)
+  const STOP_AT_CAP = process.env.LG_TRIBUTE_STOP_AT_CAP === '1'; // kun fyll opp til 3 000 respekt og stopp
   // Prioriter Vålerenga (540M) før natt-tømming: kort i Imperiet uten Vålerenga sparer opp til 560M
   // slik at de låser opp pengemaskinen (~2 mrd/25 min) i stedet for å tømmes ned til 10M.
   const harVif = await page.evaluate(() => !!(typeof S !== 'undefined' && S && S.vif && S.vif.own));
   const erImp = await page.evaluate(() => !!(typeof S !== 'undefined' && S && S.imp && S.rankIdx >= 5));
   const keepNow = slukt ? 2000000 : (erImp && !harVif ? Math.max(KEEP, 560000000) : KEEP);
-  if (erImp && !harVif && !slukt) say('TRIBUTE VIF-SPARING', 'holder av 560M til Vålerenga før tømming');
+  if (erImp && !harVif && !slukt && !STOP_AT_CAP) say('TRIBUTE VIF-SPARING', 'holder av 560M til Vålerenga før tømming');
   let paid = 0, n = 0, prev = G.respToday;
   while (n < 120) {
+    if (STOP_AT_CAP && G.respToday >= G.respCap) { say('TRIBUTE RESP-MÅL NÅDD', G.respToday + '/' + G.respCap); break }
     const money = (await game()).money;
-    const minKeep = G.respToday < G.respCap ? (slukt ? 2000000 : KEEP) : keepNow;
+    const minKeep = G.respToday < G.respCap ? (slukt || STOP_AT_CAP ? 2000000 : KEEP) : keepNow;
     const amt = Math.min(G.respToday < G.respCap ? CHUNK : REST, money - minKeep);
     if (amt < 1000) { say('TRIBUTE: tømt ned til arbeidskapitalen', money); break }
     const before = money;
@@ -441,7 +443,7 @@ if (STEPS.has('tribute')) {
   await globalThis.closeAll();
   G = await gang();
   say('TRIBUTE DONE', { respToday: G.respToday, respCap: G.respCap, paid, payments: n });
-  await bankPhase(slukt ? 'slukt — uttak-ikke-innbetaling' : 'etter-tributt', false, slukt);
+  if (!STOP_AT_CAP) await bankPhase(slukt ? 'slukt — uttak-ikke-innbetaling' : 'etter-tributt', false, slukt);
   } else {
   await globalThis.closeAll();
   say('TRIBUTE DONE', { skippet: 'kassetak', kasse: kn && kn.kasse, paid: kn && kn.paid });

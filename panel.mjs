@@ -188,8 +188,33 @@ async function driftStatus() {
       }
     }
   }
-  // Slå sammen med dagens manuelle kjøringer (oppdaterer Respekt og Jobb straks etter 1-klikks kjøring)
   const idag = new Date().toISOString().slice(0, 10);
+  // Slå sammen med dagens gjeng-status.json (ferskeste resp, cap, daglig kamp-status og dagskvote!)
+  const gjStFil = join(ROT, 'gjeng-status.json');
+  if (existsSync(gjStFil)) {
+    try {
+      const gs = JSON.parse(readFileSync(gjStFil, 'utf8')) || {};
+      for (const [fullKode, v] of Object.entries(gs)) {
+        if (!v || !v.at) continue;
+        // Kun bruk dagens målinger (innenfor siste 20 t og samme kalenderdag UTC)
+        const dato = new Date(v.at).toISOString().slice(0, 10);
+        if (dato !== idag) continue;
+        const p4 = fullKode.slice(0, 4);
+        const o = d.kort[p4] || (d.kort[p4] = {});
+        if (Number.isFinite(v.resp) && (o.resp == null || v.resp > o.resp)) o.resp = v.resp;
+        if (Number.isFinite(v.cap)) o.cap = v.cap;
+        if (v.fight) o.kamp = v.fight; // 'ok' | 'used' | 'spart'
+        if (o.jobb) {
+          if (Number.isFinite(v.jt) && (o.jobb.myToday == null || v.jt > o.jobb.myToday)) o.jobb.myToday = v.jt;
+          if (Number.isFinite(v.jp)) o.jobb.perDay = v.jp;
+          if (v.jd) o.jobb.done = true;
+        } else if (v.jp != null || v.jd) {
+          o.jobb = { kind: 'sale', prog: v.jd ? 100 : (v.jt || 0), target: v.jd ? 100 : (v.jp || 100), myToday: v.jt || 0, perDay: v.jp || null, done: !!v.jd };
+        }
+      }
+    } catch (_) {}
+  }
+  // Slå sammen med dagens manuelle kjøringer (oppdaterer Respekt og Jobb straks etter 1-klikks kjøring)
   const manFil = join(ROT, 'manuell-' + idag + '.log');
   if (existsSync(manFil)) {
     const md = parseDrift(leseFil(manFil, 200000));
@@ -384,16 +409,17 @@ async function hentTopplister() {
   return toppCache.paagar;
 }
 
-// ---------- manuell kjøring per kort («Kjør nå» / ⚔ Ta kamp / ▶ Gjør jobb) ----------
+// ---------- manuell kjøring per kort («Kjør nå» / 💰 Tributt / ⚔ Ta kamp / ▶ Gjør jobb) ----------
 // ÉN bot per spillerkort: pgrep-sjekk FØRST — et slot som allerede kjører (drift eller manuell)
-// blir aldri dobbeltstartet. Støtter målrettet oppgave: fight, job, tribute, fight,job, tribute,fight,job.
-const TILLATT_JOBB = new Set(['fight', 'job', 'tribute', 'fight,job', 'tribute,fight,job']);
+// blir aldri dobbeltstartet. Støtter målrettet oppgave: resp (tributt til 3000), fight, job, tribute, fight,job, tribute,fight,job.
+const TILLATT_JOBB = new Set(['resp', 'fight', 'job', 'tribute', 'fight,job', 'tribute,fight', 'tribute,job', 'tribute,fight,job']);
 const manuelle = new Map(); // kort → Map(slot → oppgave) startet fra panelet og fortsatt igang
 const slotKjorer = (kort, slot) => new Promise(r => execFile('pgrep', ['-f', 'lopegutten-bot/card-' + kort + '-' + slot], (e, o) => r(!e && !!String(o || '').trim())));
-function kjorSlot(kort, slot, navn, oppgave = 'tribute,fight,job', fallbackImp = false) {
+function kjorSlot(kort, slot, navn, oppgave = 'tribute,fight,job', fallbackImp = false, stopAtCap = false) {
   const loggfil = join(ROT, 'manuell-' + new Date().toISOString().slice(0, 10) + '.log');
   const stroem = createWriteStream(loggfil, { flags: 'a' });
   const tag = '[' + kort.slice(0, 4) + '-' + slot + '] ';
+  const gangArg = oppgave === 'resp' ? 'tribute' : oppgave;
   stroem.write(tag + 'MANUELL start kl ' + new Date().toLocaleTimeString('nb-NO') + ' (' + oppgave + ' · ' + navn + ')\n');
   const env = {
     ...process.env,
@@ -405,8 +431,13 @@ function kjorSlot(kort, slot, navn, oppgave = 'tribute,fight,job', fallbackImp =
     LG_GLOVE: '0',
     LG_TRIBUTE_KEEP: '2000000',
   };
+  // «resp» / stopAtCap = fyll opp Respekt i dag til 3 000 billigst mulig (500k-pakker ≈ 300 resp/stk → ~5 mill totalt, stopper ved 3 000)
+  if (oppgave === 'resp' || stopAtCap) {
+    env.LG_TRIBUTE_STOP_AT_CAP = '1';
+    env.LG_TRIBUTE_CHUNK = '500000';
+  }
   if (slot === 'imp') env.LG_PREFER_IMP = '1';
-  const p = spawn(process.execPath, [join(REPO, 'gang.mjs'), oppgave], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const p = spawn(process.execPath, [join(REPO, 'gang.mjs'), gangArg], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'] });
   const skrivLinjer = (buf) => {
     for (const ln of String(buf).split('\n')) {
       if (!ln) continue;
@@ -419,19 +450,19 @@ function kjorSlot(kort, slot, navn, oppgave = 'tribute,fight,job', fallbackImp =
   p.on('close', async k => {
     try { stroem.write(tag + 'MANUELL ferdig (kode ' + k + ') kl ' + new Date().toLocaleTimeString('nb-NO') + '\n'); stroem.end() } catch (_) {}
     const s = manuelle.get(kort); if (s) { s.delete(slot); if (!s.size) manuelle.delete(kort) }
-    // Hvis nor mangler vanlig lagring (kode 2) ved målrettet kamp/jobb og imp ikke kjører, prøv imp trygt
+    // Hvis nor mangler vanlig lagring (kode 2) ved målrettet oppgave og imp ikke kjører, prøv imp trygt
     if (k === 2 && slot === 'nor' && fallbackImp) {
       try {
         const s2 = manuelle.get(kort);
         if (!(s2 && s2.has('imp')) && !(await slotKjorer(kort, 'imp'))) {
           const m = manuelle.get(kort) || new Map(); m.set('imp', oppgave); manuelle.set(kort, m);
-          kjorSlot(kort, 'imp', navn, oppgave, false);
+          kjorSlot(kort, 'imp', navn, oppgave, false, stopAtCap);
         }
       } catch (_) {}
     }
   });
 }
-async function kjorKort(kortInn, oppgaveInn = 'tribute,fight,job') {
+async function kjorKort(kortInn, oppgaveInn = 'tribute,fight,job', stopAtCap = false) {
   let kort = String(kortInn || '').toUpperCase();
   const oppgave = TILLATT_JOBB.has(oppgaveInn) ? oppgaveInn : 'tribute,fight,job';
   // panelet kjenner bare 4-tegns prefiks (kortkoder vises aldri i fullt) — utvid mot cards.txt
@@ -445,39 +476,44 @@ async function kjorKort(kortInn, oppgaveInn = 'tribute,fight,job') {
   if (!navn) return { ok: false, err: 'kortet finnes ikke i cards.txt' };
   const ut = { ok: true, kort: kort.slice(0, 4), navn, oppgave, startet: [], hoppet: [] };
   const under = manuelle.get(kort) || new Map();
-  // Målrettet kamp/jobb kjører på nor-slotet (lar drift-imp gå i fred); full «Kjør nå» bruker ledige slots
-  const maalrettet = oppgave === 'fight' || oppgave === 'job' || oppgave === 'fight,job';
+  // Målrettet oppgave kjører på nor-slotet (lar drift-imp gå i fred); full «Kjør nå» bruker ledige slots
+  const maalrettet = oppgave !== 'tribute,fight,job' || stopAtCap;
   const slots = maalrettet ? ['nor'] : ['imp', 'nor'];
   for (const slot of slots) {
     if (under.has(slot)) { ut.hoppet.push({ slot, grunn: 'kjører allerede (' + under.get(slot) + ')' }); continue }
     if (await slotKjorer(kort, slot)) { ut.hoppet.push({ slot, grunn: 'kjører allerede (drift eller annen økt)' }); continue }
     const s = manuelle.get(kort) || new Map(); s.set(slot, oppgave); manuelle.set(kort, s);
-    kjorSlot(kort, slot, navn, oppgave, maalrettet);
+    kjorSlot(kort, slot, navn, oppgave, maalrettet, stopAtCap);
     ut.startet.push(slot);
   }
   if (!ut.startet.length) ut.merk = 'slot kjører allerede — prøv igjen straks';
   return ut;
 }
-// Kjør KUN manglende Respekt (fight) / Gjengjobb (job) på kort som ikke er ferdige
+// Kjør KUN manglende oppgaver (tributt for Respekt < 3000, kamp hvis ikke brukt, jobb hvis < 100 %)
 async function fullforManglende() {
   const st = await status();
   const ut = { ok: true, kort: [], startet: 0, hoppet: 0 };
   for (const k of (st.kort || [])) {
     if (k.pauset) continue;
-    const manglerKamp = k.cap != null ? ((k.resp || 0) < k.cap) : true;
+    const manglerResp = k.cap != null ? ((k.resp || 0) < k.cap) : true;
+    const manglerKamp = k.kamp !== 'used' && k.kamp !== 'spart';
     const jp = k.jobb ? Math.min(100, Math.round(100 * k.jobb.prog / (k.jobb.target || 1))) : null;
     const manglerJobb = k.jobb ? (!k.jobb.done && jp < 100 && (!k.jobb.perDay || (k.jobb.myToday || 0) < k.jobb.perDay)) : false;
-    const oppg = (manglerKamp && manglerJobb) ? 'fight,job' : manglerKamp ? 'fight' : manglerJobb ? 'job' : null;
-    if (!oppg) continue;
+    const deler = [];
+    if (manglerResp) deler.push('tribute');
+    if (manglerKamp) deler.push('fight');
+    if (manglerJobb) deler.push('job');
+    if (!deler.length) continue;
+    const oppg = deler.length === 1 && deler[0] === 'tribute' ? 'resp' : deler.join(',');
     try {
-      const r = await kjorKort(k.kode, oppg);
+      const r = await kjorKort(k.kode, oppg, true);
       ut.kort.push(r);
       ut.startet += (r.startet || []).length;
       ut.hoppet += (r.hoppet || []).length;
     } catch (e) { ut.kort.push({ ok: false, kort: k.kode, err: String(e && e.message || e) }) }
     await new Promise(r => setTimeout(r, 300));
   }
-  if (!ut.startet && !ut.kort.length) ut.merk = 'alle kort er allerede ferdige med dagens respekt og jobb ✔';
+  if (!ut.startet && !ut.kort.length) ut.merk = 'alle kort er ferdige med tributt, kamp og jobb i dag ✔';
   else if (!ut.startet) ut.merk = 'alle uferdige kort kjører allerede';
   return ut;
 }
