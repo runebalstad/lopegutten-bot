@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Nattlig gjengjobb kl 00:03 — startes av lg-gang.timer (systemd --user)
 # Regler: STOP-fil sjekkes, ingen overlapping, syntakssjekk, privat logg (kortkoder!)
-# LG_FIGHT=tveita:9999: gatekamp ALLTID i Tveita (ingen sparing når vi leder). LG_NODUEL=1: duell overstyrer ikke. LG_GLOVE=0: vi kaster ikke hansker.
+# LG_FIGHT: beskytt egne bydeler (tveita,stha,toyen,grorud) hvis margin < 60, ellers fullt fokus på Grünerløkka (lokka) -> Frogner. LG_NODUEL=1 · LG_GLOVE=0.
 # (overstyr med LG_FIGHT-miljøvariabel)
 set -u
 K=/home/ai/src/lopegutten-bot
@@ -27,4 +27,4 @@ LOG="$L/gang-$(date +%Y%m%d-%H%M%S).log"
 touch "$LOG"; chmod 600 "$LOG"
 cd "$K" || exit 1
 echo "$(date -Is) starter gjengjobb (LG_BOTH=1, LG_PAR=22, 2 økter per kort) — logg $LOG"
-exec env LG_BOTH=1 LG_PAR=22 LG_START_SPREAD=15000 LG_PROXY="${LG_PROXY:-socks5://127.0.0.1:40000}" LG_FIGHT="${LG_FIGHT:-tveita:9999}" LG_NODUEL=1 LG_GLOVE=0 node "$K/gang-all.mjs" >> "$LOG" 2>&1
+exec env LG_BOTH=1 LG_PAR=22 LG_START_SPREAD=15000 LG_PROXY="${LG_PROXY:-socks5://127.0.0.1:40000}" LG_FIGHT="${LG_FIGHT:-tveita,stha,toyen,grorud,lokka,frogner:60}" LG_NODUEL=1 LG_GLOVE=0 node "$K/gang-all.mjs" >> "$LOG" 2>&1

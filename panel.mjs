@@ -400,7 +400,7 @@ function kjorSlot(kort, slot, navn, oppgave = 'tribute,fight,job', fallbackImp =
     LG_CARD: kort,
     LG_PROFILE: join(ROT, 'card-' + kort + '-' + slot),
     LG_PROXY: process.env.LG_PROXY || 'socks5://127.0.0.1:40000',
-    LG_FIGHT: process.env.LG_FIGHT || 'tveita:9999',
+    LG_FIGHT: process.env.LG_FIGHT || 'tveita,stha,toyen,grorud,lokka,frogner:60',
     LG_NODUEL: '1',
     LG_GLOVE: '0',
     LG_TRIBUTE_KEEP: '2000000',

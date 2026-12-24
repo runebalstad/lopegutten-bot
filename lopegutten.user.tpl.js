@@ -119,7 +119,7 @@ function pageMain(SRC) {
     const PK = 'lgBot.ui';
     const ui = (() => { try { return JSON.parse(localStorage.getItem(PK)) || {} } catch (_) { return {} } })();
     const saveUi = () => { try { localStorage.setItem(PK, JSON.stringify(ui)) } catch (_) {} };
-    if (ui.fight == null) { let old = null; try { old = JSON.parse(localStorage.getItem('lgGjeng.ui') || '{}').fight } catch (_) {} ui.fight = old || 'gamle,stha,tveita:40'; saveUi() }
+    if (ui.fight == null) { let old = null; try { old = JSON.parse(localStorage.getItem('lgGjeng.ui') || '{}').fight } catch (_) {} ui.fight = old || 'tveita,stha,toyen,grorud,lokka,frogner:60'; saveUi() }
     ui.tab = ui.tab || 'onkel';
     const TAG = { onkel: '👑', gjeng: '🤝', ord: '🏛' };
     const LOG = [];

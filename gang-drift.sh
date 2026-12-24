@@ -72,7 +72,7 @@ while true; do
   pkill -f "lopegutten-bot/card-.*-nor" 2>/dev/null
   echo "$(date '+%F %T') CYKLE start (11 nor)"
   env LG_BOTH=1 LG_SLOTS=nor LG_PAR=11 LG_ACH_UNLOCK=1 LG_SESJON_TID=600000 LG_PROXY="$PROXY" \
-      LG_START_SPREAD=10000 LG_FIGHT="${LG_FIGHT:-tveita:9999}" LG_NODUEL=1 LG_GLOVE=0 \
+      LG_START_SPREAD=10000 LG_FIGHT="${LG_FIGHT:-tveita,stha,toyen,grorud,lokka,frogner:60}" LG_NODUEL=1 LG_GLOVE=0 \
       node "$K/gang-all.mjs" tribute,fight,job >> "$L/drift-$(date +%F).log" 2>&1 \
     || echo "$(date '+%F %T') CYKLE feil"
   echo "$(date '+%F %T') CYKLE ferdig — 240 s pause (halvert tempo)"
