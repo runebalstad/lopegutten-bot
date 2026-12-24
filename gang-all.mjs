@@ -18,9 +18,12 @@ const PAR = Number(process.env.LG_PAR || 3);
 const BOTH = process.env.LG_BOTH === '1';
 const SLOTS = process.env.LG_SLOTS === 'imp' || process.env.LG_SLOTS === 'nor' ? process.env.LG_SLOTS : null; // filter: kjør kun én slot-type
 const args = process.argv.slice(2);
-const cards = readFileSync(FILE, 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => l.split(/\s+/)[0]);
-
 const BASE = process.env.LG_PROFILE_BASE || `${homedir()}/.local/share/lopegutten-bot`;
+const isPaused = code => existsSync(`${BASE}/pause-${code.slice(0, 4)}`);
+const cards = readFileSync(FILE, 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => l.split(/\s+/)[0]).filter(c => {
+  if (isPaused(c)) { process.stdout.write(`[${c.slice(0, 4)}] PAUSET (pause-fil) — hopper over\n`); return false }
+  return true;
+});
 const one = async (code, slot) => {
   const env = { ...process.env, LG_CARD: code };
   if (slot) {
@@ -66,7 +69,9 @@ const SPRED = Number(process.env.LG_START_SPREAD || 400); // ms mellom oppstarte
 await Promise.all(Array.from({ length: Math.min(PAR, queue.length) }, async () => {
   for (let j; (j = queue.shift());) {
     await new Promise(r => setTimeout(r, SPRED)); // avstand mellom oppstarterne
-    if (await one(j[0], j[1]) !== 0) failed.push(j.join(':'));
+    const code = await one(j[0], j[1]);
+    // exit 2 på :nor betyr «NO NORMAL GAME» (kortet har kun Imperiet) — ikke tell som feil
+    if (code !== 0 && !(code === 2 && j[1] === 'nor')) failed.push(j[0].slice(0, 4) + (j[1] ? ':' + j[1] : ''));
   }
 }));
 console.log(`done ${new Date().toISOString()} · ${runJobs.length - failed.length}/${runJobs.length} ok${failed.length ? ' · failed: ' + failed.join(' ') : ''}`);

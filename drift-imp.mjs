@@ -125,11 +125,33 @@ const res = await page.evaluate(() => { if (!impSaved()) return 'ingen saveI'; i
 if (res !== 'ok') { say('Ingen Imperiet-lagring på profilen — stopper'); await browser.close(); process.exit(4) }
 await sleep(4000); await globalThis.closeAll();
 
-const st = () => page.evaluate(() => S ? { nick: S.dyn && S.dyn.nick, day: S.day, imp: !!S.imp, over: !!S.over, money: Math.round(S.money), swiss: (S.swiss && S.swiss.bal) | 0, vif: !!(S.vif && S.vif.own), heat: Math.round(S.heat || 0) } : null);
+const st = () => page.evaluate(() => S ? {
+  nick: S.dyn && S.dyn.nick, day: S.day, imp: !!S.imp, over: !!S.over,
+  money: Math.round(S.money), swiss: (S.swiss && S.swiss.bal) | 0,
+  vif: !!(S.vif && S.vif.own), heat: Math.round(S.heat || 0),
+  dist: Object.keys(S.dist || {}).length,
+  prot: typeof protection === 'function' ? Math.round(protection()) : 0,
+  gflv: typeof gflP === 'function' ? (gflP().lv | 0) : null,
+  bg: !!(S.bg && S.bg.taken), trm: !!(S.nord && S.nord.king),
+  sp: S.sp ? { open: !!S.sp.open, sub: !!S.sp.sub } : null,
+  stv: S.stv ? { won: !!S.stv.won, mis: S.stv.mis | 0, val: typeof stvGoals === 'function' ? Math.round((stvGoals() || {}).val || 0) : 0 } : null,
+} : null);
 say('START', await st());
 setInterval(() => say('HB'), 45000);
-let lastDay = -1, sameDay = 0, stuck = 0;
+let lastDay = -1, sameDay = 0, stuck = 0, stopping = false;
 const stopAt = Date.now() + MIN * 60000;
+const PAUSEFIL = `${D}/pause-${kort()}`;
+const cleanShutdown = (sig) => {
+  if (stopping) return;
+  stopping = true;
+  say(`${sig} — lagrer og sky-pusher før avslutning`);
+  const tm = setTimeout(() => process.exit(0), 8000);
+  page.evaluate(async () => { try { if (S && !S.over) { saveGame(); await skyPush('saveI') } } catch (_) {} })
+    .catch(() => {})
+    .finally(() => browser.close().catch(() => {}).finally(() => { clearTimeout(tm); process.exit(0) }));
+};
+process.on('SIGTERM', () => cleanShutdown('SIGTERM'));
+process.on('SIGINT', () => cleanShutdown('SIGINT'));
 
 // ---- ETTERSYN: faste ordrer — telefon, politiradio, full beskyttelse (venner/torpedoer/trygginger/roidere/legion),
 //      våpenkassa full Jonny Gønn, helikopter + M113 fra Haslemoen (én gangskjøp), Tor Engen Straff,
@@ -244,7 +266,8 @@ async function pump() {
 }
 
 let sistPump = 0;
-while (Date.now() < stopAt) {
+while (Date.now() < stopAt && !stopping) {
+  if (existsSync(PAUSEFIL)) { say('PAUSET fra panel — lagrer og avslutter rent'); break }
   if (Date.now() - (globalThis.LASTPUSH || 0) > 10 * 60000) { globalThis.LASTPUSH = Date.now(); await page.evaluate(async () => { try { if (S && !S.over) { saveGame(); await skyPush('saveI') } } catch (e) {} }) }
   if (Date.now() - sistPump > 12 * 60000) { sistPump = Date.now(); try { await pump() } catch (e) { say('pump-feil', String(e).slice(0, 60)) } }
   const rr = await globalThis.run(120, null).catch(e => ({ stop: 'err', msg: String(e).slice(0, 80) }));

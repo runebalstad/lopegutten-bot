@@ -5,3 +5,17 @@ cards.txt
 userscript-cards.json
 .DS_Store
 saves/
+game-src-live.html
+*.bak
+*.bak*
+.panel-*.mjs
+.sjr-*.mjs
+.pi/
+panel-*.png
+subagent-*.md
+onkel-probe.mjs
+probe-byer.mjs
+probe-debug.mjs
+probe-kas.mjs
+probe-kassa-status.mjs
+probe-trib2.mjs

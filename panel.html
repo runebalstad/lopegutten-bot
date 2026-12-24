@@ -150,6 +150,14 @@ select,input[type=search]{background:#0a0f0b;color:var(--te);border:1px solid va
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gr);outline-offset:2px}
 .pauselinja{margin-top:8px;background:#271e0d;border:1px solid #574312;color:var(--ad);
   font:700 12px var(--mono);padding:7px 12px;border-radius:4px;letter-spacing:.06em}
+.varselstripe{margin-top:8px;display:flex;flex-direction:column;gap:4px}
+.varselrad{padding:6px 12px;border-radius:4px;border:1px solid #5e2424;background:#2c1212;color:var(--ro);font:600 11.5px var(--mono)}
+.varselrad.advar{border-color:#574312;background:#271e0d;color:var(--ad)}
+.hero-rad{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.liveprikk.paus{background:#271e0d;border-color:#574312;color:var(--ad)}
+.maalchip{display:inline-block;padding:1px 5px;margin:0 3px 2px 0;border-radius:2px;font:600 10px var(--mono);background:#0d2418;border:1px solid #1d4d2e;color:var(--gr)}
+.maalchip.av{background:#121a15;border-color:#2a3830;color:var(--ma)}
+.maalchip.advar{background:#271e0d;border-color:#574312;color:var(--ad)}
 
 /* ===== Kassa: tak-måler + sparkline (ren CSS/flex, ingen canvas) ===== */
 .takmaal{height:12px;background:#101812;border:1px solid var(--ka2);border-radius:3px;overflow:hidden;margin-top:8px}
@@ -210,13 +218,14 @@ footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px soli
   </div>
 </header>
 <div id="pauselinja" class="pauselinja" hidden>AUTO-OPPDATERING PAUSE — viser sist hentede data. Trykk «Fortsett auto» for å hente igjen.</div>
+<div id="varselstripe" class="varselstripe" role="alert" aria-live="polite" hidden></div>
 
 <!-- HERO: viktigst først og størst -->
 <section class="hero" aria-label="Hovedstatus">
-  <div class="kort"><h3>Drift · 22 kort</h3><div id=c-drift class=stor><span class="pill dempe">…</span></div><div class="linje undertekst" id=c-driftsub></div></div>
+  <div class="kort"><h3>Drift · 22 kort</h3><div class="hero-rad"><div id=c-drift class=stor><span class="pill dempe">…</span></div><button type="button" id="driftStyrBtn" class="styrknapp" aria-label="Start eller stopp flåte-drift">…</button></div><div class="linje undertekst" id=c-driftsub></div></div>
   <div class="kort"><h3>Sist syklus</h3><div id=c-syklus class=stor><span class="pill dempe">…</span></div><div class="linje undertekst" id=c-syklussub></div></div>
   <div class="kort"><h3>Gjengkassa</h3><div id=c-kassa class=stor>—</div><div id=c-kassatak></div></div>
-  <div class="kort"><h3>Onkel-Akan</h3><div id=c-onkel class=stor style="font-size:20px">—</div><div class="linje undertekst" id=c-onkelsub></div></div>
+  <div class="kort"><h3>Onkel-Akan</h3><div class="hero-rad"><div id=c-onkel class=stor style="font-size:20px">—</div><button type="button" id="onkelStyrBtn" class="styrknapp" aria-label="Start eller stopp Onkel-Akan">…</button></div><div class="linje undertekst" id=c-onkelsub></div></div>
 </section>
 <div class="teller" id=teller aria-label="Dagens tellere"></div>
 
@@ -230,6 +239,7 @@ footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px soli
 <th scope="col" id="th-rank"><button class="sort" data-k="rank" aria-label="Sorter etter rank">Rank</button></th>
 <th scope="col" id="th-zurich"><button class="sort" data-k="zurich" aria-label="Sorter etter Zürich-saldo">Zürich</button></th>
 <th scope="col" id="th-stv">Stavanger</th>
+<th scope="col" id="th-maal">Mål / Status</th>
 <th scope="col" id="th-slekt">Slekt</th>
 <th scope="col" class="num kol-resp" id="th-resp"><button class="sort" data-k="resp" aria-label="Sorter etter respekt i dag">Respekt i dag</button></th>
 <th scope="col" id="th-jobb"><button class="sort" data-k="jobb" aria-label="Sorter etter jobbprosent">Jobb</button></th>
@@ -357,7 +367,12 @@ function parseBelop(s){
   const n=Number(t);
   return isNaN(n)?null:n*mult;
 }
-async function api(sti,op){const r=await fetch(sti+(sti.includes('?')?'&':'?')+'key='+key,op);if(r.status===404)document.body.innerHTML='<h1>feil nøkkel</h1>';return r.json()}
+async function api(sti,op){
+  const url=key?(sti+(sti.includes('?')?'&':'?')+'key='+encodeURIComponent(key)):sti;
+  const r=await fetch(url,{credentials:'same-origin',...(op||{})});
+  if(r.status===404)document.body.innerHTML='<h1>feil nøkkel</h1>';
+  return r.json();
+}
 
 /* ---------- puls ved ny data ---------- */
 function puls(){
@@ -390,8 +405,18 @@ async function oppdater(){
 
   const u=s.units,d=s.drift;
 
+  /* varselbanner (TO SPILL, CRASH, SPIN-ABORT, STOP-loop) */
+  const vs=s.varsler||[];
+  const vEl=$('varselstripe');
+  if(vs.length){
+    vEl.hidden=false;
+    vEl.innerHTML=vs.map(v=>'<div class="varselrad'+(v.alvor==='advar'?' advar':'')+'">⚠ ['+esc(v.kilde)+'] '+esc(v.tekst)+'</div>').join('');
+  }else{vEl.hidden=true;vEl.innerHTML=''}
+
   /* hero: drift */
-  $('c-drift').innerHTML=pill(u.drift==='active'?'KJØRER':'STOPPET',u.drift==='active'?'ok':'feil');
+  const driftAktiv=u.drift==='active';
+  $('c-drift').innerHTML=pill(driftAktiv?'KJØRER':'STOPPET',driftAktiv?'ok':'feil');
+  const dBtn=$('driftStyrBtn');dBtn.textContent=driftAktiv?'Stopp':'Start';dBtn.dataset.act=driftAktiv?'stopp':'start';
   const liveTxt=(d.impAktive!=null||d.norAktive!=null)?((d.impAktive||0)+' imp · '+(d.norAktive||0)+' nor live · '):'';
   $('c-driftsub').textContent=liveTxt+'nattjobb: '+(u.natt==='active'?'kjører':'stanset (normalt om dagen)');
 
@@ -422,6 +447,7 @@ async function oppdater(){
   /* onkel-akan (live telemetri fra achimp.out) */
   const onk=s.onkel||{}, lv=onk.live;
   $('c-onkel').innerHTML=onk.kjorer?pill('KJØRER LIVE','ok'):pill('STOPPET','feil');
+  const oBtn=$('onkelStyrBtn');oBtn.textContent=onk.kjorer?'Stopp':'Start';oBtn.dataset.act=onk.kjorer?'stopp':'start';
   const subDeler=[];
   if(lv&&lv.day!=null)subDeler.push('dag '+fmtFull(lv.day));
   if(lv&&(lv.bal!=null||lv.wh!=null))subDeler.push('Zürich '+fmtKort(lv.bal!=null?lv.bal:lv.wh));
@@ -434,6 +460,10 @@ async function oppdater(){
     if(lv.bal!=null)kortene.push({t:'Zürich',v:fmtKort(lv.bal),ok:true});
     if(lv.wh!=null)kortene.push({t:'Hvitt',v:fmtKort(lv.wh),ok:lv.wh>=1e9});
     if(lv.stv)kortene.push({t:'Stavanger',v:fmtKort(lv.stv.val)+(lv.stv.types!=null?' ('+lv.stv.types+'/4)':''),ok:!!lv.stv.won});
+    if(lv.dist!=null)kortene.push({t:'Bydeler',v:lv.dist+'/6',ok:lv.dist>=6});
+    if(lv.weap!=null&&lv.ppl!=null)kortene.push({t:'Bevæpnet',v:lv.weap+'/'+lv.ppl+(lv.prot!=null?' · '+lv.prot+'\u00a0%':''),ok:lv.weap>=lv.ppl&&lv.prot>=95});
+    if(lv.gflv!=null)kortene.push({t:'Gudfar',v:'★ '+lv.gflv,ok:lv.gflv>=7});
+    if(lv.bg!=null||lv.trm!=null||lv.sp)kortene.push({t:'Byer',v:(lv.bg?'⚓':'·')+(lv.trm?'❄':'·')+(lv.sp&&lv.sp.sub?'☀⚓':lv.sp&&lv.sp.open?'☀':'·'),ok:!!(lv.bg&&lv.trm&&lv.sp&&lv.sp.open)});
     if(lv.achN!=null)kortene.push({t:'Prestasjoner',v:String(lv.achN),ok:lv.achN>=261});
     if(lv.fbDone&&lv.fbDone.length)kortene.push({t:'Bestillinger',v:lv.fbDone.join(', '),ok:true});
   }
@@ -477,8 +507,22 @@ function zurichCelle(k){
   if(k.paaVei)h+='<span class="unders">+'+fmtKort(k.paaVei)+' på vei</span>';
   return h;
 }
+function maalCelle(k){
+  const im=k.imp;
+  if(!im)return '<span class="muted">—</span>';
+  const b=[];
+  b.push('<span class="maalchip'+(im.vif?'':' av')+'" title="Vålerenga / Vedde-Glenn">'+(im.vif?'VIF ✔':'VIF —')+'</span>');
+  if(im.heat!=null)b.push('<span class="maalchip'+(im.heat>=60?' advar':' av')+'" title="Søkelys">🔥'+im.heat+'</span>');
+  if(im.dist!=null)b.push('<span class="maalchip'+(im.dist>=6?'':' advar')+'" title="Oslo-bydeler">'+im.dist+'/6</span>');
+  if(im.gflv!=null)b.push('<span class="maalchip" title="Gudfar-nivå">★'+im.gflv+'</span>');
+  if(im.bg)b.push('<span class="maalchip" title="Bergen er din">⚓</span>');
+  if(im.trm)b.push('<span class="maalchip" title="Nordens konge">❄</span>');
+  if(im.sp&&im.sp.open)b.push('<span class="maalchip" title="Spania'+(im.sp.sub?' + ubåt':'')+'">☀'+(im.sp.sub?'⚓':'')+'</span>');
+  return b.join('');
+}
 function stvCelle(k){
-  if(k.stv&&k.stv.done)return '<span class="pill ok" title="Stavanger-fullført (oljebaron)">✔</span>';
+  if(k.stv&&k.stv.done)return '<span class="pill ok" title="Stavanger-fullført (oljebaron)">✔'+(k.stv.val?' '+fmtKort(k.stv.val):'')+'</span>';
+  if(k.stv&&k.stv.val)return '<span class="linje" title="Stavanger verdi">'+fmtKort(k.stv.val)+'</span>';
   if(k.stv&&k.stv.mis)return '<span class="pill advar" title="Stavanger: '+k.stv.mis+' mistanke">mis '+(k.stv.mis|0)+'</span>';
   if(k.stvTxt)return '<span class="linje" title="'+esc(k.stvTxt)+'">'+esc(k.stvTxt.slice(0,22))+'</span>';
   return '<span class="muted">—</span>';
@@ -502,18 +546,20 @@ function renderKort(){
   document.querySelector('#korttab tbody').innerHTML=kol.map(k=>{
     const jp=jobbPct(k);
     const advarsel=(k.spawnFeil?' <span class="pill feil" title="'+esc(k.spawnFeilTxt||'spawn-feil')+'">⚠ '+k.spawnFeil+'</span>':'');
-    const liveBadge=(k.impLive?'<span class="liveprikk" title="Imperiet-økt kjører nå">IMP</span>':'')+(k.norLive?'<span class="liveprikk nor" title="Normal-økt kjører nå">NOR</span>':'');
+    const liveBadge=(k.pauset?'<span class="liveprikk paus" title="Pauset — botene hopper over dette kortet">PAUSET</span>':'')+(k.impLive?'<span class="liveprikk" title="Imperiet-økt kjører nå">IMP</span>':'')+(k.norLive?'<span class="liveprikk nor" title="Normal-økt kjører nå">NOR</span>':'');
     return '<tr><td>'+esc(k.navn)+liveBadge+advarsel+'</td>'+
       '<td class="num">'+fmtFull(k.dag)+(k.aar?' <span class="unders">år '+fmtFull(k.aar)+'</span>':'')+'</td>'+
       '<td class="num kol-belop">'+belop(k.penger)+'</td>'+
       '<td>'+(k.rank===5?'Gudfar':esc(String(k.rank??'—')))+'</td>'+
       '<td class="num">'+zurichCelle(k)+'</td>'+
       '<td>'+stvCelle(k)+'</td>'+
+      '<td>'+maalCelle(k)+'</td>'+
       '<td>'+slektCelle(k)+(k.slukt?' <span class="unders" title="SLUKT: siste spilleår — ingen nye Zürich-innbetalinger">slutt</span>':'')+'</td>'+
       '<td class="num">'+respCelle(k)+'</td>'+
       '<td>'+(k.jobb?'<span title="'+esc(jobbTittel(k))+'">'+esc(k.jobb.kind)+' <span class="num '+fargePct(jp)+'">'+jp+'\u00a0%</span><span class="mini" aria-hidden="true"><i class="'+fargePct(jp)+'" style="width:'+jp+'%"></i></span></span>':'<span class="muted">—</span>')+'</td>'+
       '<td class="num">'+esc(String(k.ach??'—'))+(k.funksjoner?' ✔':'')+'</td>'+
       '<td><span class="styr-rad"><button type="button" class="styrknapp" data-kjor="'+esc(k.kode)+'" aria-label="Kjør '+esc(k.navn)+' nå">Kjør nå</button>'+
+      '<button type="button" class="styrknapp" data-pause="'+esc(k.kode)+'" data-pa="'+(k.pauset?'0':'1')+'" aria-label="'+(k.pauset?'Aktiver ':'Pause ')+esc(k.navn)+'">'+(k.pauset?'Fortsett':'Pause')+'</button>'+
       '<button type="button" class="styrknapp fare" data-overta="'+esc(k.kode)+'" data-navn="'+esc(k.navn)+'" aria-label="Overta '+esc(k.navn)+'">Overta</button></span></td></tr>';
   }).join('');
   document.querySelectorAll('#korttab th').forEach(th=>{
@@ -560,7 +606,7 @@ function spark(){
     '<div class="linje">'+m.length+' målinger · min '+fmtKort(mn)+' · maks '+fmtKort(mx)+'</div>';
 }
 async function hentHist(){
-  try{const r=await fetch('/api/historikk?key='+key);if(r.ok)hist=(await r.json()).maalinger||[]}
+  try{const r=await fetch('/api/historikk'+(key?'?key='+encodeURIComponent(key):''),{credentials:'same-origin'});if(r.ok)hist=(await r.json()).maalinger||[]}
   catch(e){}
 }
 
@@ -742,14 +788,14 @@ async function kjorNa(kode,btn){
 }
 
 /* ---------- Overta (stor live-visning med klikk-gjennom) ---------- */
-const SKJERM_BASE=(location.protocol==='https:'?'https:':'http:')+'//'+location.hostname+':8092';
+const SKJERM_BASE='/api/skjerm';
 let ovKort='',ovSlot='imp',ovTimer=null;
 function settSlotKnapper(){
   $('overtaImp').setAttribute('aria-pressed',String(ovSlot==='imp'));
   $('overtaNor').setAttribute('aria-pressed',String(ovSlot==='nor'));
 }
 function ovBilde(){
-  $('overtaImg').src=SKJERM_BASE+'/png?key='+encodeURIComponent(key)+'&kort='+ovKort+'&slot='+ovSlot+'&t='+Date.now();
+  $('overtaImg').src=SKJERM_BASE+'/png?kort='+encodeURIComponent(ovKort)+'&slot='+encodeURIComponent(ovSlot)+'&t='+Date.now()+(key?'&key='+encodeURIComponent(key):'');
 }
 function overtaAapen(kode,navn){
   ovKort=kode;ovSlot='imp';
@@ -805,8 +851,32 @@ document.addEventListener('click',e=>{
 document.addEventListener('click',e=>{
   const kj=e.target.closest('[data-kjor]');
   if(kj)kjorNa(kj.dataset.kjor,kj);
+  const pa=e.target.closest('[data-pause]');
+  if(pa){
+    pa.disabled=true;
+    api('/api/pause?kort='+encodeURIComponent(pa.dataset.pause)+'&pa='+pa.dataset.pa,{method:'POST'})
+      .then(r=>{$('styringStatus').textContent=r.msg||r.err||'ok';oppdater()})
+      .catch(err=>{$('styringStatus').textContent='pause-feil: '+err})
+      .finally(()=>{pa.disabled=false});
+  }
   const ov=e.target.closest('[data-overta]');
   if(ov)overtaAapen(ov.dataset.overta,ov.dataset.navn);
+});
+$('onkelStyrBtn').addEventListener('click',async e=>{
+  const b=e.currentTarget, act=b.dataset.act;
+  if(!act||!confirm((act==='stopp'?'Stoppe':'Starte')+' Onkel-Akan?'))return;
+  b.disabled=true;
+  try{const r=await api('/api/onkel/'+act,{method:'POST'});$('styringStatus').textContent=r.msg||r.err||'ok'}
+  catch(err){$('styringStatus').textContent='onkel-feil: '+err}
+  b.disabled=false;setTimeout(oppdater,1200);
+});
+$('driftStyrBtn').addEventListener('click',async e=>{
+  const b=e.currentTarget, act=b.dataset.act;
+  if(!act||!confirm((act==='stopp'?'Stoppe':'Starte')+' flåte-drift (gjeng-drift.service)?'))return;
+  b.disabled=true;
+  try{const r=await api('/api/drift/'+act,{method:'POST'});$('styringStatus').textContent=r.msg||r.err||'ok'}
+  catch(err){$('styringStatus').textContent='drift-feil: '+err}
+  b.disabled=false;setTimeout(oppdater,1200);
 });
 $('kjorAlleBtn').addEventListener('click',()=>kjorAlleNa($('kjorAlleBtn')));
 $('oppdaterNaaBtn').addEventListener('click',async b=>{b.currentTarget.disabled=true;await oppdater();b.currentTarget.disabled=false});

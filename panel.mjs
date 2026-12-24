@@ -1,8 +1,8 @@
 // Live-panel for lopegutten-bot: drift, kort, Onkel-Akan, gjengkassa, Norgeslista, logger.
 // Leser KUN — ingenting i bottene påvirkes. Startes via gjeng-panel.service.
 // Nøkkel: alle kall krever ?key=... (eller cookie) — genereres første gang til panelnokkel.txt.
-import { createServer } from 'node:http';
-import { readFileSync, readdirSync, statSync, writeFileSync, appendFileSync, existsSync, createWriteStream } from 'node:fs';
+import { createServer, request as httpRequest } from 'node:http';
+import { readFileSync, readdirSync, statSync, writeFileSync, appendFileSync, existsSync, createWriteStream, unlinkSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
@@ -170,11 +170,13 @@ async function driftStatus() {
           const j = JSON.parse(jm[1]);
           o.imp = {
             dag: j.day, aar: j.day != null ? 1990 + Math.floor(j.day / 365) : null,
-            penger: j.money, swiss: j.swiss, vif: !!j.vif, heat: j.heat, nick: j.nick, ts
+            penger: j.money, swiss: j.swiss, vif: !!j.vif, heat: j.heat, nick: j.nick, ts,
+            dist: j.dist, prot: j.prot, gflv: j.gflv, bg: !!j.bg, trm: !!j.trm, sp: j.sp || null,
           };
           if (o.dag == null || (j.day || 0) > (o.dag || 0)) { o.dag = j.day; o.aar = o.imp.aar }
           if (o.penger == null || (j.money || 0) > (o.penger || 0)) o.penger = j.money;
           if (Number.isFinite(j.swiss) && (o.swiss == null || j.swiss > o.swiss)) o.swiss = j.swiss;
+          if (j.stv && typeof j.stv === 'object') o.stv = { done: !!j.stv.won, mis: (j.stv.mis | 0) || 0, val: j.stv.val || 0 };
           if (o.rank == null) o.rank = 5;
           if (!o.slekt && j.nick) o.slekt = { fam: '', nick: String(j.nick), fig: '', done: false };
         } catch (_) {}
@@ -338,6 +340,30 @@ async function hentTopplister() {
     const lister = {};
     for (const [id, data] of ut) lister[id] = data;
     const data = { ts: Date.now(), nokkel: nk ? { ts: nk.ts, navn: nk.navn } : null, kilde: nk ? 'live økt' : 'ingen nøkkel — kun offentlige lister', lister };
+    // Synk live ØBB-kasse fra g604 inn i kassa-cache + historikk (slutt på 2 dager gammel cache)
+    try {
+      const rich = lister.g604 && lister.g604.raa && lister.g604.raa.rich;
+      const obb = rich && rich.find(g => g.tag === 'ØBB');
+      const frp = rich && rich.find(g => g.tag === 'FRP');
+      if (obb && Number.isFinite(Number(obb.v)) && Number(obb.v) > 0) {
+        const prev = lesKassa();
+        const kasseStr = String(Math.round(Number(obb.v)));
+        const cache = {
+          tid: Date.now(),
+          kasse: kasseStr,
+          paid: kasseStr,
+          frp: frp ? Math.round(Number(frp.v)) : (prev && prev.frp) || null,
+          kilde: 'g604 live',
+          raa: prev && prev.raa ? prev.raa : '',
+        };
+        writeFileSync(KASSAFIL, JSON.stringify(cache, null, 1));
+        const hist = kassaHist(1);
+        const sist = hist[hist.length - 1];
+        if (!sist || String(sist.kasse) !== kasseStr || Date.now() - (sist.tid || 0) > 1800000) {
+          appendFileSync(HISTFIL, JSON.stringify({ tid: cache.tid, kasse: kasseStr, paid: kasseStr }) + '\n');
+        }
+      }
+    } catch (_) {}
     toppCache = { data, tid: Date.now(), paagar: null };
     return data;
   })();
@@ -399,17 +425,88 @@ async function kjorAlle() {
   if (!ut.startet) ut.merk = 'ingen slots trengte start — alt kjører';
   return ut;
 }
-// proxy til skjerm.mjs (8092): POST /klikk og /tekst — panel-siden slipper kryss-origin-kall
+// proxy til skjerm.mjs (8092): POST /klikk og /tekst + GET /embed.js, /api/aktive, /png — alt på port 8091
 async function proxySkjerm(sti, body) {
   const r = await kjor('curl', ['-s', '-m', '20', '-X', 'POST', '-H', 'content-type: application/json', '--data', JSON.stringify(body), 'http://127.0.0.1:8092' + sti + '?key=' + encodeURIComponent(NOKKEL)], { timeout: 25000 });
   return r.ut || '{"ok":false,"err":"skjerm-tjenesten svarte ikke"}';
 }
+function proxySkjermGet(sti, res) {
+  const sep = sti.includes('?') ? '&' : '?';
+  const req2 = httpRequest({ hostname: '127.0.0.1', port: 8092, path: sti + sep + 'key=' + encodeURIComponent(NOKKEL), method: 'GET', timeout: 15000 }, r2 => {
+    res.statusCode = r2.statusCode || 502;
+    if (r2.headers['content-type']) res.setHeader('content-type', r2.headers['content-type']);
+    res.setHeader('cache-control', 'no-store');
+    r2.pipe(res);
+  });
+  req2.on('error', () => { if (!res.headersSent) { res.statusCode = 502; res.end('skjerm-tjeneste utilgjengelig') } });
+  req2.on('timeout', () => { req2.destroy(); if (!res.headersSent) { res.statusCode = 504; res.end('skjerm timeout') } });
+  req2.end();
+}
 const lesBody = req => new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e6) req.destroy() }); req.on('end', () => { try { r(JSON.parse(b || '{}')) } catch (_) { r({}) } }); req.on('error', () => r({})) });
+
+// ---------- styring: Onkel-Akan, flåte-drift og per-kort pause ----------
+async function styrOnkel(start) {
+  const stopFiler = ['STOP-loop', 'STOP-ach', 'STOP-achimp'].map(f => join(ONKEL, f));
+  if (start) {
+    for (const f of stopFiler) try { if (existsSync(f)) unlinkSync(f) } catch (_) {}
+    const lp = await liveProsesser();
+    if (lp.onkelKjorer) return { ok: true, msg: 'Onkel-Akan kjører allerede' };
+    const p = spawn('setsid', [join(ROT, 'akan-loop.sh')], { detached: true, stdio: 'ignore' });
+    p.unref();
+    return { ok: true, msg: 'Onkel-Akan startet' };
+  }
+  for (const f of stopFiler) try { writeFileSync(f, 'panel ' + new Date().toISOString() + '\n') } catch (_) {}
+  await kjor('pkill', ['-TERM', '-f', 'akan-loop\\.sh|onkel/ach-(imp|run)\\.mjs']);
+  return { ok: true, msg: 'Onkel-Akan stoppes rent (SIGTERM + STOP-loop)' };
+}
+async function styrDrift(start) {
+  const r = await kjor('systemctl', ['--user', start ? 'start' : 'stop', 'gjeng-drift.service']);
+  return { ok: !r.feil, msg: start ? 'Flåte-drift startet' : 'Flåte-drift stoppet', err: r.feil || undefined };
+}
+async function styrPause(kortInn, pa) {
+  const p4 = String(kortInn || '').toUpperCase().slice(0, 4);
+  if (!/^[A-Z0-9]{4}$/.test(p4)) return { ok: false, err: 'ugyldig kortprefiks' };
+  const fil = join(ROT, 'pause-' + p4);
+  if (pa) {
+    writeFileSync(fil, new Date().toISOString() + '\n');
+    // Stopp evt. kjørende drift-imp for kortet rent (SIGTERM → lagrer + sky-pusher)
+    const full = Object.keys(kortFull()).find(k => k.startsWith(p4));
+    if (full) await kjor('pkill', ['-TERM', '-f', 'drift-imp\\.mjs.*' + full]);
+    return { ok: true, kort: p4, pauset: true, msg: p4 + ' pauset — du kan spille kortet selv' };
+  }
+  try { if (existsSync(fil)) unlinkSync(fil) } catch (_) {}
+  return { ok: true, kort: p4, pauset: false, msg: p4 + ' aktivert igjen' };
+}
+
+// ---------- varsler (TO SPILL, CRASH, SPIN-ABORT, NO NORMAL GAME) ----------
+function samleVarsler(d, onk) {
+  const ut = [], sett = new Set();
+  const legg = (alvor, kilde, tekst) => {
+    const key = kilde + '|' + tekst;
+    if (sett.has(key)) return;
+    sett.add(key);
+    ut.push({ alvor, kilde, tekst });
+  };
+  const sjekkFil = (sti, navn) => {
+    if (!existsSync(sti)) return;
+    const linjer = tailLinjer(sti, 80);
+    for (const l of linjer) {
+      if (/TO SPILL, ÉN SPILLER|TWO GAMES/i.test(l)) legg('feil', navn, l.slice(0, 120));
+      else if (/SPIN-ABORT|CRASH|PAGEERR/i.test(l)) legg('advar', navn, l.slice(0, 120));
+    }
+  };
+  sjekkFil(join(ROT, 'drift-imp.log'), 'drift-imp');
+  if (d.fil) sjekkFil(join(ROT, d.fil), d.fil);
+  sjekkFil(join(ONKEL, 'achimp.out'), 'Onkel-Akan');
+  if (!onk.kjorer && existsSync(join(ONKEL, 'STOP-loop'))) legg('advar', 'Onkel-Akan', 'STOP-loop er aktiv — Onkel-Akan er pauset');
+  return ut.slice(0, 8);
+}
+
 // ---------- Onkel-Akan (live fra onkel/achimp.out + logs/akan-loop.log) ----------
 function onkel(kjorer) {
   const impFil = join(ONKEL, 'achimp.out');
   const loopFil = join(LOGG, 'akan-loop.log');
-  const r = { kjorer: !!kjorer, live: null, loggNavn: null, logg: '', loggTid: 0, loopTid: 0 };
+  const r = { kjorer: !!kjorer, live: null, loggNavn: null, logg: '', loggTid: 0, loopTid: 0, stopFil: existsSync(join(ONKEL, 'STOP-loop')) };
   if (existsSync(loopFil)) r.loopTid = statSync(loopFil).mtimeMs;
   if (existsSync(impFil)) {
     r.loggNavn = 'achimp.out';
@@ -424,6 +521,15 @@ function onkel(kjorer) {
           const a = JSON.parse(tm[2]), b = JSON.parse(tm[3]);
           Object.assign(live, {
             ts: tm[1], nick: a.nick, day: a.day, money: a.money, heat: a.heat,
+            bal: a.bal != null ? a.bal : live.bal,
+            dist: a.dist != null ? a.dist : live.dist,
+            prot: a.prot != null ? a.prot : live.prot,
+            ppl: a.ppl != null ? a.ppl : live.ppl,
+            weap: a.weap != null ? a.weap : live.weap,
+            gflv: a.gflv != null ? a.gflv : live.gflv,
+            bg: a.bg != null ? !!a.bg : live.bg,
+            trm: a.trm != null ? !!a.trm : live.trm,
+            sp: a.sp != null ? a.sp : live.sp,
             achN: b.achN, wh: b.wh,
             stv: b.stv ? { won: !!b.stv.won, mis: b.stv.mis | 0, val: b.goals && b.goals.val, types: b.goals && b.goals.types, builds: b.stv.builds || [] } : null,
             fbDone: b.fb && b.fb.done ? Object.keys(b.fb.done) : [],
@@ -433,7 +539,7 @@ function onkel(kjorer) {
         continue;
       }
       const sm = l.match(/^(\d\d:\d\d:\d\d)\s+START\s+(\{.*\})$/);
-      if (sm) try { const a = JSON.parse(sm[2]); Object.assign(live, { ts: sm[1], nick: a.nick, day: a.day, money: a.money, heat: a.heat }) } catch (_) {}
+      if (sm) try { const a = JSON.parse(sm[2]); Object.assign(live, { ts: sm[1], nick: a.nick, day: a.day, money: a.money, heat: a.heat, bal: a.bal != null ? a.bal : live.bal, dist: a.dist, prot: a.prot, ppl: a.ppl, weap: a.weap, gflv: a.gflv, bg: a.bg, trm: a.trm, sp: a.sp }) } catch (_) {}
       const bm = l.match(/^(\d\d:\d\d:\d\d)\s+EX bank .* -> (\{.*\})$/);
       if (bm) try { const a = JSON.parse(bm[2]); live.money = a.m; live.bal = a.bal; live.ts = bm[1] } catch (_) {}
     }
@@ -447,6 +553,8 @@ function onkel(kjorer) {
 
 // ---------- samle-status ----------
 async function status() {
+  // Hold toppliste-cachen (og dermed live g604 gjengkasse) fersk i bakgrunnen uten å forsinke /api/status
+  if (!toppCache.data || Date.now() - toppCache.tid >= TOPP_TTL) hentTopplister().catch(() => {});
   const [u, d, lp] = await Promise.all([units(), driftStatus(), liveProsesser()]);
   let norgesTxt = '';
   try { norgesTxt = await hentNorges() } catch (_) {}
@@ -455,17 +563,25 @@ async function status() {
   const alleKoder = new Set([...Object.keys(navn), ...Object.keys(d.kort || {})]);
   const kort = [...alleKoder].map(kode => {
     const v = (d.kort && d.kort[kode]) || {};
-    return { kode, navn: navn[kode] || kode.slice(0, 4), ...v, impLive: lp.imp.has(kode), norLive: lp.nor.has(kode) };
+    return { kode, navn: navn[kode] || kode.slice(0, 4), ...v, impLive: lp.imp.has(kode), norLive: lp.nor.has(kode), pauset: existsSync(join(ROT, 'pause-' + kode)) };
   }).sort((a, b) => a.navn.localeCompare(b.navn, 'nb'));
-  return { naa: Date.now(), units: u, drift: { fil: d.fil, tell: d.tell, betalt: d.betalt, betalinger: d.betalinger, cykler: d.cykler, loggTid: d.loggTid, end: d.end, impAktive: lp.imp.size, norAktive: lp.nor.size }, kort, kassa: lesKassa(), norges: norgesTxt, onkel: onkel(lp.onkelKjorer), loggfiler: loggfiler() };
+  const onk = onkel(lp.onkelKjorer);
+  return { naa: Date.now(), units: u, drift: { fil: d.fil, tell: d.tell, betalt: d.betalt, betalinger: d.betalinger, cykler: d.cykler, loggTid: d.loggTid, end: d.end, impAktive: lp.imp.size, norAktive: lp.nor.size }, kort, kassa: lesKassa(), norges: norgesTxt, onkel: onk, varsler: samleVarsler(d, onk), loggfiler: loggfiler() };
 }
 
-// ---------- GUI ----------
+// ---------- GUI & auth (HttpOnly-cookie + ?key=-redirect) ----------
 const SIDE = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'panel.html'), 'utf8');
 
-function ok(req, url) {
-  const u = new URL(req.url, 'http://x');
-  return u.searchParams.get('key') === NOKKEL;
+function cookieVerdi(req, navn) {
+  const c = String(req.headers.cookie || '');
+  for (const del of c.split(';')) {
+    const [k, ...v] = del.trim().split('=');
+    if (k === navn) return decodeURIComponent(v.join('='));
+  }
+  return '';
+}
+function ok(req, u) {
+  return u.searchParams.get('key') === NOKKEL || cookieVerdi(req, 'lg_panel') === NOKKEL;
 }
 
 createServer(async (req, res) => {
@@ -474,8 +590,25 @@ createServer(async (req, res) => {
   const sti = u.pathname;
   try {
     if (sti === '/' || sti === '/panel') {
+      // Sett HttpOnly-cookie ved ?key= og redirect til ren URL uten nøkkel i adresselinja
+      if (u.searchParams.get('key') === NOKKEL) {
+        res.statusCode = 302;
+        res.setHeader('set-cookie', 'lg_panel=' + encodeURIComponent(NOKKEL) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000');
+        res.setHeader('location', sti);
+        return res.end();
+      }
       res.setHeader('content-type', 'text/html; charset=utf-8');
-      return res.end(SIDE + '<script src="http://' + req.headers.host.split(':')[0] + ':8092/embed.js?key=' + NOKKEL + '"></script>');
+      res.setHeader('cache-control', 'no-store');
+      return res.end(SIDE + '<script src="/api/skjerm/embed.js"></script>');
+    }
+    if (sti === '/api/skjerm/embed.js') return proxySkjermGet('/embed.js', res);
+    if (sti === '/api/skjerm/aktive') return proxySkjermGet('/api/aktive', res);
+    if (sti === '/api/skjerm/png') {
+      const qs = new URLSearchParams();
+      if (u.searchParams.get('kort')) qs.set('kort', u.searchParams.get('kort'));
+      if (u.searchParams.get('slot')) qs.set('slot', u.searchParams.get('slot'));
+      if (u.searchParams.get('t')) qs.set('t', u.searchParams.get('t'));
+      return proxySkjermGet('/png?' + qs.toString(), res);
     }
     if (sti === '/api/status') {
       res.setHeader('content-type', 'application/json; charset=utf-8');
@@ -497,6 +630,26 @@ createServer(async (req, res) => {
     if (sti === '/api/topplister') {
       res.setHeader('content-type', 'application/json; charset=utf-8');
       return res.end(JSON.stringify(await hentTopplister()));
+    }
+    if (sti === '/api/onkel/start' && req.method === 'POST') {
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      return res.end(JSON.stringify(await styrOnkel(true)));
+    }
+    if (sti === '/api/onkel/stopp' && req.method === 'POST') {
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      return res.end(JSON.stringify(await styrOnkel(false)));
+    }
+    if (sti === '/api/drift/start' && req.method === 'POST') {
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      return res.end(JSON.stringify(await styrDrift(true)));
+    }
+    if (sti === '/api/drift/stopp' && req.method === 'POST') {
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      return res.end(JSON.stringify(await styrDrift(false)));
+    }
+    if (sti === '/api/pause' && req.method === 'POST') {
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      return res.end(JSON.stringify(await styrPause(u.searchParams.get('kort'), u.searchParams.get('pa') === '1')));
     }
     if (sti === '/api/kjor' && req.method === 'POST') {
       res.setHeader('content-type', 'application/json; charset=utf-8');

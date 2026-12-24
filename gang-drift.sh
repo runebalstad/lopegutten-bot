@@ -38,6 +38,7 @@ while true; do
   NAA=$(pgrep -cf "drift-imp.m[j]s")
   for kode in $(awk 'NF && $1 ~ /^[A-Z0-9]{12}$/ {print $1}' ~/.config/lopegutten-bot/cards.txt); do
     [ "$NAA" -ge "$IMPMAKS" ] && break
+    [ -f "$L/pause-${kode:0:4}" ] && continue # kortet er pauset fra panelet
     grep -qx "$kode" "$SKIP" 2>/dev/null && continue # figur død i dag — ikke churn
     if ! pgrep -f "drift-imp.mjs .* $kode" >/dev/null 2>&1; then
       echo "$(date '+%F %T') IMP start ${kode:0:4} ($((NAA+1))/$IMPMAKS)"

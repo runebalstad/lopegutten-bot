@@ -1,8 +1,9 @@
 (function () {
   'use strict';
   var KORT = KORTDATA;               // {prefiks4: kallenavn} — aldri fulle 12-tegns koder (husregel 7)
-  var BASE = (location.protocol === 'https:' ? 'https:' : 'http:') + '//' + location.hostname + ':8092';
+  var BASE = '/api/skjerm';          // same-origin proxy via panel.mjs (port 8091, HttpOnly-cookie)
   var key = new URLSearchParams(location.search).get('key') || '';
+  var keyQs = key ? '&key=' + encodeURIComponent(key) : '';
   var VIS = 15000, STOR = 4000;
 
   var stil = document.createElement('style');
@@ -57,7 +58,7 @@
   var klarSet = new Set(), starterSet = new Set();
 
   function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
-  function pngUrl(p4, slot) { return BASE + '/png?key=' + encodeURIComponent(key) + '&kort=' + encodeURIComponent(p4) + '&slot=' + encodeURIComponent(slot) + '&t=' + Date.now(); }
+  function pngUrl(p4, slot) { return BASE + '/png?kort=' + encodeURIComponent(p4) + '&slot=' + encodeURIComponent(slot) + '&t=' + Date.now() + keyQs; }
   function nyTid() { return new Date().toLocaleTimeString('nb-NO'); }
 
   function byggKort(p4, navn, slots, erOnkel) {
@@ -126,7 +127,7 @@
 
   function hentAktive() {
     if (paused) return;
-    fetch(BASE + '/api/aktive?key=' + encodeURIComponent(key))
+    fetch(BASE + '/aktive' + (key ? '?key=' + encodeURIComponent(key) : ''), { credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (!d) return;

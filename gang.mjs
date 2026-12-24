@@ -23,18 +23,30 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const PROXY = process.env.LG_PROXY || '';
 const browser = await puppeteer.launch({
-  executablePath: '/usr/bin/chromium', headless: true, userDataDir: PROFILE, protocolTimeout: 180000,
+  executablePath: '/usr/bin/chromium', headless: true, userDataDir: PROFILE, protocolTimeout: 300000,
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', ...(PROXY ? ['--proxy-server=' + PROXY] : [])],
 });
 const page = (await browser.pages())[0] || await browser.newPage();
 
-// Kræsj-nett: prøv å tømme ventende sky-lagring før vi dør (ellers gaffeler lagringen)
-const crashFlush = () => {
-  try { page.evaluate(async () => { try { if (typeof S !== 'undefined' && S && !S.over) saveGame(); for (const s of ['save', 'saveW', 'saveI']) if (store.get('skyDirty', {})[s]) await skyPush(s) } catch (_) {} }).catch(() => {}) } catch (_) {}
-  setTimeout(() => process.exit(9), 6000);
+// Kræsj- og SIGTERM-nett: prøv alltid å lagre + pushe sky-lagring før exit (hindrer TO SPILL-gafler)
+let exiting = false;
+const gracefulExit = (code, reason) => {
+  if (exiting) return;
+  exiting = true;
+  if (reason) say(reason);
+  const done = () => browser.close().catch(() => {}).finally(() => process.exit(code));
+  const tm = setTimeout(() => process.exit(code), 8000);
+  page.evaluate(async () => {
+    try {
+      if (typeof S !== 'undefined' && S && !S.over) saveGame();
+      for (const s of ['save', 'saveW', 'saveI']) if (store.get('skyDirty', {})[s]) await skyPush(s);
+    } catch (_) {}
+  }).catch(() => {}).finally(() => { clearTimeout(tm); done() });
 };
-process.on('uncaughtException', e => { say('CRASH', String(e && e.message || e).slice(0, 150)); crashFlush() });
-process.on('unhandledRejection', e => { say('REJECT', String(e && e.message || e).slice(0, 150)); crashFlush() });
+process.on('uncaughtException', e => gracefulExit(9, 'CRASH ' + String(e && e.message || e).slice(0, 150)));
+process.on('unhandledRejection', e => gracefulExit(9, 'REJECT ' + String(e && e.message || e).slice(0, 150)));
+process.on('SIGTERM', () => gracefulExit(0, 'SIGTERM — lagrer og avslutter rent'));
+process.on('SIGINT', () => gracefulExit(0, 'SIGINT — lagrer og avslutter rent'));
 page.setDefaultTimeout(60000);
 page.on('pageerror', err => say('PAGEERR', String(err).slice(0, 200)));
 await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
@@ -155,23 +167,7 @@ await page.evaluate(() => { try {
 } catch (_) {} });
 say('NORGESLISTA', 'hold-bak-vakt aktiv (aldri foran Onkel-Akan)');
 
-// ---- Gudfar-bønner (favorScene): velg alltid «Krev noe tilbake» (etterpørsel) — penger
-// nå i stedet for tjenester. Boten bruker aldri call-in-tjenestene, så alt av hjelp
-// konverteres til umiddelbar betaling (typisk 50–60k pr bønn, av og til søkelys-effekt).
-await page.evaluate(() => { try {
-  if (typeof favorScene === 'function') {
-    const _fs = favorScene;
-    favorScene = function () {
-      const pr = _fs.apply(this, arguments);
-      setTimeout(() => { try {
-        const b = [...document.querySelectorAll('#slip button')].find(x => /Krev noe tilbake|Demand something back/.test(x.textContent || ''));
-        if (b) b.click();
-      } catch (_) {} }, 900);
-      return pr;
-    };
-  }
-} catch (_) {} });
-say('GUDFAR-ETTERPØRSEL', 'krev alltid noe tilbake');
+// Tjenester (favorScene) håndteres nå av bot.js/extra.js (velger Hjelp → samler og bruker Enke/Bakermester Bøe/Kioskeier/Treneren).
 
 // ---- slekt-slutt-sikring: fang gameOver — FØR save slettes (clearSave) skal figurens
 // penger inn i gjengkassa. Ved år 2000 (tusenårsnatten) ender figuren og et nytt imperium
@@ -280,6 +276,33 @@ stWrite();
 
 say('GANG', G);
 
+// ---- ukentlige gjengkasse-kjøp (sjef / høyre hånd): Kampdag (15M) + Bestikkelse (10M) + Kausjonsfond (+2M) ----
+try {
+  const kasseKjop = await page.evaluate(async () => {
+    try {
+      if (typeof g2Post !== 'function' || typeof GJ === 'undefined' || !GJ || !['s', 'h'].includes(GJ.role)) return null;
+      const st = await g2Post('st', {}, 8000);
+      if (!st || !st.ok) return null;
+      const B = st.buffs || {}, now = Date.now(), kjopt = [];
+      if (!(B.brib && B.brib * 1000 > now)) {
+        const r = await g2Post('buy', { item: 'brib' }, 8000);
+        if (r && r.ok) kjopt.push('bestikkelse');
+      }
+      if (!(B.fight && B.fight * 1000 > now)) {
+        const r = await g2Post('buy', { item: 'fight' }, 8000);
+        if (r && r.ok) kjopt.push('kampdag');
+      }
+      const bail = st.bail || 500000, fund = st.fund | 0;
+      if (fund < bail * 4) {
+        const r = await g2Post('buy', { item: 'fund' }, 8000);
+        if (r && r.ok) kjopt.push('kausjonsfond');
+      }
+      return kjopt.length ? { kjopt, kasse: st.kasse } : null;
+    } catch (_) { return null }
+  });
+  if (kasseKjop) say('KASSE-KJØP', kasseKjop);
+} catch (_) {}
+
 // ---- beskyttelse: fyll mannskap og våpen til beskyttelse() ligger på taket (95 %).
 // Folk og våpen løfter også kgStr — styrken i dagens gatekamp. Dyr mann først: legionær, torpedoer. ----
 if (STEPS.has('prot')) {
@@ -377,10 +400,17 @@ if (STEPS.has('tribute')) {
   await page.waitForSelector('#slip #gTGo', { timeout: 20000 });
   const CHUNK = Number(process.env.LG_TRIBUTE_CHUNK || 1e7); // pakke-størrelse i respekt-fasen
   const REST = Number(process.env.LG_TRIBUTE_REST || 1e8);   // pakke-størrelse etter taket (tømming)
+  // Prioriter Vålerenga (540M) før natt-tømming: kort i Imperiet uten Vålerenga sparer opp til 560M
+  // slik at de låser opp pengemaskinen (~2 mrd/25 min) i stedet for å tømmes ned til 10M.
+  const harVif = await page.evaluate(() => !!(typeof S !== 'undefined' && S && S.vif && S.vif.own));
+  const erImp = await page.evaluate(() => !!(typeof S !== 'undefined' && S && S.imp && S.rankIdx >= 5));
+  const keepNow = slukt ? 2000000 : (erImp && !harVif ? Math.max(KEEP, 560000000) : KEEP);
+  if (erImp && !harVif && !slukt) say('TRIBUTE VIF-SPARING', 'holder av 560M til Vålerenga før tømming');
   let paid = 0, n = 0, prev = G.respToday;
   while (n < 120) {
     const money = (await game()).money;
-    const amt = Math.min(G.respToday < G.respCap ? CHUNK : REST, money - (slukt ? 2000000 : KEEP));
+    const minKeep = G.respToday < G.respCap ? (slukt ? 2000000 : KEEP) : keepNow;
+    const amt = Math.min(G.respToday < G.respCap ? CHUNK : REST, money - minKeep);
     if (amt < 1000) { say('TRIBUTE: tømt ned til arbeidskapitalen', money); break }
     const before = money;
     const msg = await page.evaluate(async a => {
