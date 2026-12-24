@@ -753,11 +753,13 @@ async function distTakeStep(s) {
 async function weaponStep(s) {
   if (s.rank < 3) return null;
   if ((ST.weaponDay ?? -9) === s.day) return null; // maks ett våpen-forsøk per spilldag (ingen loop)
-  const need = await X(() => { const p = (typeof people === 'function') ? people() : 28; const w = S.weapons || {}; const wc = typeof weaponCount === 'function' ? weaponCount() : 0; return { p, wc, ak: (w.ak|0), tg: (w.tg|0), cheap: ((w.kp|0)+(w.mag|0)+(w.sg1|0)+(w.sg2|0)) } });
-  if (need.wc >= need.p && need.ak + need.tg >= need.p && !need.cheap) return null;
+  const need = await X(() => { const p = (typeof people === 'function') ? people() : 28; const w = S.weapons || {}; const wc = typeof weaponCount === 'function' ? weaponCount() : 0; return { p, wc, ak: (w.ak|0), tg: (w.tg|0), m: Math.round(S.money), cheap: ((w.kp|0)+(w.mag|0)+(w.sg1|0)+(w.sg2|0)) } });
+  const wantTgUpgrade = s.rank >= 4 && need.ak > 0 && need.m >= 250000;
+  if (need.wc >= need.p && need.ak + need.tg >= need.p && !need.cheap && !wantTgUpgrade) return null;
   await closeAll(); await X(() => { const b = document.querySelector('#aProt'); if (b) b.click() }); await sleep(1000);
   await X(() => { const t = document.querySelector('#slip [data-tab="v"]'); if (t) t.click() }); await sleep(800);
-  for (const id of ['kp','mag','sg1','sg2']) {
+  const sellList = wantTgUpgrade ? ['kp','mag','sg1','sg2','ak'] : ['kp','mag','sg1','sg2'];
+  for (const id of sellList) {
     await X(id => {
       const ws = document.querySelector(`#slip [data-wsell="${id}"]`);
       const d = ws && ws.closest('.wmore')?.querySelector('.wdots');
@@ -769,7 +771,7 @@ async function weaponStep(s) {
   ST.weaponDay = s.day;
   for (let i = 0; i < 40; i++) {
     const w = await X(() => ({ p: (typeof people === 'function') ? people() : 28, wc: typeof weaponCount === 'function' ? weaponCount() : 0, ak: ((S.weapons?.ak)|0), tg: ((S.weapons?.tg)|0), m: Math.round(S.money) }));
-    if (w.wc >= w.p && w.ak + w.tg >= w.p) break;
+    if (w.wc >= w.p && (s.rank >= 4 ? w.tg >= w.p : w.ak + w.tg >= w.p)) break;
     const b = await X(() => {
       const t = document.querySelector('#slip [data-wbuy="tg"]'); if (t && !t.disabled && S.money >= 250000) { t.click(); return 'tg' }
       const a = document.querySelector('#slip [data-wbuy="ak"]'); if (a && !a.disabled && S.money >= 80000) { a.click(); return 'ak' }
