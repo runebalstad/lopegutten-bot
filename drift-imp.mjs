@@ -6,7 +6,7 @@
 // Regel: «TO SPILL, ÉN SPILLER» → STOPP (aldri velg). Kortkoder maks 4 tegn i loggen.
 import os from 'node:os';
 import { createRequire } from 'node:module';
-import { readFileSync, appendFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, appendFileSync, existsSync } from 'node:fs';
 try { os.setPriority(0, 19) } catch (_) {}
 
 const puppeteer = (await import(createRequire('/home/ai/src/lopegutten-bot/package.json').resolve('puppeteer-core'))).default;
@@ -127,7 +127,7 @@ await sleep(4000); await globalThis.closeAll();
 
 const st = () => page.evaluate(() => S ? {
   nick: S.dyn && S.dyn.nick, day: S.day, imp: !!S.imp, over: !!S.over,
-  money: Math.round(S.money), swiss: (S.swiss && S.swiss.bal) | 0,
+  money: Math.round(S.money), swiss: Math.round((S.swiss && S.swiss.bal) || 0),
   vif: !!(S.vif && S.vif.own), heat: Math.round(S.heat || 0),
   dist: Object.keys(S.dist || {}).length,
   prot: typeof protection === 'function' ? Math.round(protection()) : 0,
@@ -136,8 +136,50 @@ const st = () => page.evaluate(() => S ? {
   sp: S.sp ? { open: !!S.sp.open, sub: !!S.sp.sub } : null,
   stv: S.stv ? { won: !!S.stv.won, mis: S.stv.mis | 0, val: typeof stvGoals === 'function' ? Math.round((stvGoals() || {}).val || 0) : 0 } : null,
 } : null);
-say('START', await st());
-setInterval(() => say('HB'), 45000);
+const VIFFIL = `${D}/vif-status.json`;
+const VIF_FIRST = process.env.LG_VIF_FIRST !== '0';
+const saveVifStatus = (s) => {
+  if (!s) return;
+  try {
+    let m = {};
+    try { m = JSON.parse(readFileSync(VIFFIL, 'utf8')) || {} } catch (_) {}
+    m[kort()] = { vif: !!s.vif, day: s.day | 0, money: s.money || 0, ts: Date.now() };
+    const tmp = `${VIFFIL}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(m));
+    renameSync(tmp, VIFFIL);
+  } catch (_) {}
+};
+const harVentendeUtenVif = () => {
+  if (!VIF_FIRST) return false;
+  try {
+    const cards = readFileSync('/home/ai/.config/lopegutten-bot/cards.txt', 'utf8')
+      .split('\n').map(l => l.trim().split(/\s+/)[0]).filter(k => /^[A-Z0-9]{12}$/.test(k));
+    const idag = new Date().toISOString().slice(0, 10);
+    let dode = new Set();
+    try { dode = new Set(readFileSync(`${D}/imp-dode-${idag}.list`, 'utf8').split('\n').map(l => l.trim()).filter(Boolean)) } catch (_) {}
+    let m = {};
+    try { m = JSON.parse(readFileSync(VIFFIL, 'utf8')) || {} } catch (_) {}
+    const aktive = new Set();
+    try {
+      const { execFileSync } = createRequire(import.meta.url)('node:child_process');
+      const ps = execFileSync('pgrep', ['-af', 'drift-imp\\.mjs'], { encoding: 'utf8' });
+      for (const line of ps.split('\n')) {
+        const mm = line.match(/drift-imp\.mjs\s+\d+\s+([A-Z0-9]{12})/);
+        if (mm) aktive.add(mm[1].slice(0, 4));
+      }
+    } catch (_) {}
+    for (const c of cards) {
+      const p4 = c.slice(0, 4);
+      if (p4 === kort() || dode.has(c) || existsSync(`${D}/pause-${p4}`) || aktive.has(p4)) continue;
+      if (!m[p4] || !m[p4].vif) return p4; // minst ett annet levende kort venter på Vålerenga
+    }
+  } catch (_) {}
+  return false;
+};
+const initSt = await st();
+saveVifStatus(initSt);
+say('START', initSt);
+setInterval(() => say('HB'), 45000).unref();
 let lastDay = -1, sameDay = 0, stuck = 0, stopping = false;
 const stopAt = Date.now() + MIN * 60000;
 const PAUSEFIL = `${D}/pause-${kort()}`;
@@ -224,7 +266,7 @@ async function ettersyn() {
   if (r && !r.nei && !r.feil) say('ETTERSYN', JSON.stringify(r));
   else if (r && (r.feil || r.nei)) say('ETTERSYN', r.feil || r.nei);
 }
-setInterval(() => { ettersyn().catch(() => {}) }, 60000);
+setInterval(() => { ettersyn().catch(() => {}) }, 60000).unref();
 async function reattach() {
   try { const old = page; page = await browser.newPage(); try { await old.close() } catch (_) {} } catch (_) { page = await browser.newPage() }
   page.setDefaultTimeout(60000);
@@ -293,6 +335,14 @@ while (Date.now() < stopAt && !stopping) {
   const sluttTomt = await page.evaluate(() => window.__SLEKT_TOMT || null).catch(() => null);
   if (sluttTomt && !sluttTomt.logget) { say('SLEKT-SLUTT-TØMT', sluttTomt); await page.evaluate(() => { window.__SLEKT_TOMT.logget = 1 }) }
   if (!s || s.over) { say('FERDIG/game over', s); break }
+  saveVifStatus(s);
+  if (s.vif) {
+    const neste = harVentendeUtenVif();
+    if (neste) {
+      say('VIF-OPPNÅDD — slipper til neste kort uten Vålerenga (' + neste + ')');
+      break;
+    }
+  }
   if (s.day === lastDay) {
     sameDay++;
     if (sameDay >= 4) {
@@ -313,3 +363,4 @@ while (Date.now() < stopAt && !stopping) {
 say('END', await st().catch(() => null));
 await page.evaluate(async () => { try { if (S && !S.over) { saveGame(); await skyPush('saveI') } } catch (e) {} });
 await browser.close();
+process.exit(0);

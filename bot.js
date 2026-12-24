@@ -238,7 +238,18 @@ async function mainAction() {
   const v = invValue(gi), cid = route(gi);
   const canBuy = gi.money - reserveOf(gi) >= Math.max(1500, 4 * COSTS[cid]);
   if ((v > Math.max(3000, .3 * STATE.lastBuyVal) || (!canBuy && v > 0)) && STATE.noSellDay !== gi.day) { await E(() => document.querySelector('#aSell').click()); return 'sell' }
-  if (!canBuy && gi.money < COSTS[cid] + 200) return 'STUCK';
+  if (!canBuy && gi.money < COSTS[cid] + 200) {
+    // Blakk: prøv å hente varer fra stash først, ellers vent 1 gratis dag så selgere/produksjon gir kontanter
+    const stItem = Object.entries(s2.stash || {}).filter(([, q]) => q > 0).sort((a, b) => b[1] * gi.gp[b[0]] - a[1] * gi.gp[a[0]])[0];
+    if (stItem) return await stashMove(stItem[0], 'case');
+    if (await E(() => !!document.querySelector('#layLowBtn'))) {
+      await E(() => document.querySelector('#layLowBtn').click()); await wait(600);
+      const ok = await E(() => { const b = document.querySelector('#slip [data-w="1"]'); if (b && !b.disabled) { b.click(); return true } return false });
+      if (ok) return 'wait-broke';
+      await closeAll();
+    }
+    return 'STUCK';
+  }
   await E(() => document.querySelector('#aBuy').click()); return 'buy';
 }
 

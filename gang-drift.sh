@@ -33,21 +33,39 @@ while true; do
     sleep 60
     continue
   fi
-  # 1) IMP-grindere: fyll opp til IMPMAKS samtidige (roterer naturlig ved 6-timers slutt)
+  # 1) IMP-grindere: fyll opp til IMPMAKS samtidige — prioriter kort UTEN Vålerenga først!
   SKIP="$L/imp-dode-$(date +%F).list"
+  VIFFIL="$L/vif-status.json"
   NAA=$(pgrep -cf "drift-imp.m[j]s")
-  for kode in $(awk 'NF && $1 ~ /^[A-Z0-9]{12}$/ {print $1}' ~/.config/lopegutten-bot/cards.txt); do
+  KORT_SORTERT=$(node -e '
+    const fs = require("fs");
+    const cards = fs.readFileSync(process.argv[1], "utf8").split("\n").map(l => l.trim().split(/\s+/)[0]).filter(k => /^[A-Z0-9]{12}$/.test(k));
+    let m = {}; try { m = JSON.parse(fs.readFileSync(process.argv[2], "utf8")) || {} } catch (_) {}
+    const uten = cards.filter(k => !(m[k.slice(0, 4)] && m[k.slice(0, 4)].vif));
+    const med = cards.filter(k => !!(m[k.slice(0, 4)] && m[k.slice(0, 4)].vif));
+    process.stdout.write([...uten, ...med].join("\n") + "\n");
+  ' ~/.config/lopegutten-bot/cards.txt "$VIFFIL")
+  for kode in $KORT_SORTERT; do
     [ "$NAA" -ge "$IMPMAKS" ] && break
     [ -f "$L/pause-${kode:0:4}" ] && continue # kortet er pauset fra panelet
     grep -qx "$kode" "$SKIP" 2>/dev/null && continue # figur død i dag — ikke churn
     if ! pgrep -f "drift-imp.mjs .* $kode" >/dev/null 2>&1; then
       echo "$(date '+%F %T') IMP start ${kode:0:4} ($((NAA+1))/$IMPMAKS)"
-      env LG_CARD="$kode" LG_PROFILE="$L/card-$kode-imp" LG_TRIBUTE_KEEP=600000000 LG_PROXY="$PROXY" \
+      env LG_CARD="$kode" LG_PROFILE="$L/card-$kode-imp" LG_TRIBUTE_KEEP=600000000 LG_PROXY="$PROXY" LG_VIF_FIRST="${LG_VIF_FIRST:-1}" \
         node "$K/drift-imp.mjs" 360 "$kode" >> "$IMPLOG" 2>&1 &
       NY_PID=$!
       NAA=$((NAA+1))
       sleep 50 # spred oppstartene — ekstra rolig ved respawn
-      kill -0 "$NY_PID" 2>/dev/null || { echo "${kode}" >> "$SKIP"; echo "$(date '+%F %T') IMP ${kode:0:4} døde raskt — skriver til skip-liste i dag"; NAA=$((NAA-1)); }
+      if ! kill -0 "$NY_PID" 2>/dev/null; then
+        wait "$NY_PID"; EC=$?
+        if [ "$EC" -eq 4 ]; then
+          echo "${kode}" >> "$SKIP"
+          echo "$(date '+%F %T') IMP ${kode:0:4} ingen levende saveI (exit 4) — skriver til skip-liste i dag"
+        else
+          echo "$(date '+%F %T') IMP ${kode:0:4} avsluttet tidlig (exit $EC) — legges IKKE i skip-liste"
+        fi
+        NAA=$((NAA-1))
+      fi
     fi
   done
   # 2) NOR-hurtighøsting: rydd stray nor-økter (imp-grinderne røres IKKE), kjør en syklus

@@ -312,6 +312,7 @@ async function villaStep(s) {
   const r = await X(() => {
     try {
       if (typeof VL_ALL === 'undefined' || !S || S.over || S.wk) return null;
+      if (S.imp && !(S.vif && S.vif.own)) return null; // spar til Vålerenga (540M) før villa-møbler!
       const V = S.villa || (S.villa = { own: {}, wall: {}, floor: {}, since: S.day, key: 0, trSeen: 0 });
       const GULV = 40000000; // aldri under 40 mill kontant — banken tar resten over tid
       const mangler = VL_ALL.filter(x => !V.own[x.id] && !(x.id === 'saten' && !V.own.vannseng)).sort((a, b) => a.p - b.p);
