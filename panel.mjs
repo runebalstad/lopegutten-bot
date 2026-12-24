@@ -511,20 +511,20 @@ async function fullforManglende() {
       ut.startet += (r.startet || []).length;
       ut.hoppet += (r.hoppet || []).length;
     } catch (e) { ut.kort.push({ ok: false, kort: k.kode, err: String(e && e.message || e) }) }
-    await new Promise(r => setTimeout(r, 300));
+    await new Promise(r => setTimeout(r, 2000)); // IP-skånsom spredning (husregel 8)
   }
   if (!ut.startet && !ut.kort.length) ut.merk = 'alle kort er ferdige med tributt, kamp og jobb i dag ✔';
   else if (!ut.startet) ut.merk = 'alle uferdige kort kjører allerede';
   return ut;
 }
 // Kjør ALLE kort samtidig — starter hvert kortets manglende slot(s) (imp/nor),
-// med 300 ms mellomrom så 22 chromium-oppstarter ikke kommer i ett bråklump.
+// med 3 s mellomrom så vi ikke utløser IP-rate-limiting (husregel 8).
 async function kjorAlle() {
   const ut = { ok: true, kort: [], startet: 0, hoppet: 0 };
   for (const [kort] of Object.entries(kortFull())) {
     try { const r = await kjorKort(kort); ut.kort.push(r); ut.startet += (r.startet || []).length; ut.hoppet += (r.hoppet || []).length }
     catch (e) { ut.kort.push({ ok: false, kort: kort.slice(0, 4), err: String(e && e.message || e) }) }
-    await new Promise(r => setTimeout(r, 300));
+    await new Promise(r => setTimeout(r, 3000));
   }
   if (!ut.startet) ut.merk = 'ingen slots trengte start — alt kjører';
   return ut;

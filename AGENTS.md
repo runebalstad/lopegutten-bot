@@ -27,6 +27,11 @@ For AI-agenter som skal drifte eller endre botene. Start med å lese kildekoden 
    1. plass ER hans. Kassa skal pumpes forbi FRP (118,1 bn = 118 100 mrd i spillets format —
    verifisert fra rik-lista 21.12) uten tak — ingen LG_KASSE_TAK.
 7. **Kortkoder hører aldri hjemme i git, logger eller filer som deles.** Kjør `gitleaks detect` før hver push.
+8. **Samtidighet og tempo (IP-svarteliste-vakt):**
+   - Maks **1 aktiv økt per spillerkort** (opptil 11 kort / 22 økter `imp+nor` totalt).
+   - Kontinuerlig `IMP`-drift: maks **`LG_IMPMAKS=6`** samtidige økter med **`50 s`** startspredning via WARP-proxy (`127.0.0.1:40000`).
+   - `NOR`-sykluser: maks **`LG_PAR=11`** med **`10 s`** startspredning og **`240 s`** pause etter hver runde; nattjobb maks **`LG_PAR=22`** med **`15 s`** startspredning.
+   - Start aldri mange Chromium-økter uten spredning og aldri direkte uten WARP når flåten kjører.
 
 ## Hvordan lagene henger sammen
 
