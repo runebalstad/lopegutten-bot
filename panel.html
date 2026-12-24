@@ -196,9 +196,9 @@ details.raabox summary{cursor:pointer;color:var(--ma);font:11px var(--mono)}
 .race{margin:8px 10px}
 
 /* ===== Overta-modal: stor live-visning med klikk-gjennom ===== */
-#overta{position:fixed;inset:0;background:rgba(3,5,4,.92);z-index:90;display:flex;align-items:center;justify-content:center;padding:14px}
+#overta{position:fixed;inset:0;background:rgba(3,5,4,.84);backdrop-filter:blur(4px);z-index:90;display:flex;align-items:center;justify-content:center;padding:14px}
 #overta[hidden]{display:none}
-.overta-boks{background:var(--flat);border:1px solid var(--ka2);border-radius:8px;padding:12px;max-width:96vw;max-height:94vh;display:flex;flex-direction:column;gap:8px;min-width:min(720px,94vw)}
+.overta-boks{background:var(--flat);border:1px solid var(--ka2);border-radius:var(--r-lg);padding:14px;max-width:96vw;max-height:94vh;display:flex;flex-direction:column;gap:10px;min-width:min(720px,94vw);box-shadow:0 16px 40px rgba(0,0,0,.75)}
 .overta-topp{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .overta-advar{background:#271e0d;border:1px solid #574312;color:var(--ad);font:700 12px var(--mono);padding:6px 10px;border-radius:4px}
 .overta-slot{display:flex;gap:6px;align-items:center}
@@ -206,14 +206,22 @@ details.raabox summary{cursor:pointer;color:var(--ma);font:11px var(--mono)}
 #overtaImg{width:100%;max-height:66vh;object-fit:contain;background:#000;border:1px solid var(--ka);cursor:crosshair;border-radius:4px}
 .overta-rad{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
-/* ===== Knapper, felt ===== */
-button{background:var(--flat2);color:var(--te);border:1px solid var(--ka2);border-radius:var(--r-sm);padding:7px 14px;cursor:pointer;
-  font:600 12.5px var(--mono);touch-action:manipulation;transition:background .12s ease,border-color .12s ease}
-button:hover{background:var(--flat3);border-color:var(--gr)}
+/* ===== Knapper, felt & toast ===== */
+button{background:var(--flat2);color:var(--te);border:1px solid var(--ka2);border-radius:var(--r-sm);padding:6px 12px;min-height:32px;cursor:pointer;
+  font:600 12.5px var(--mono);touch-action:manipulation;transition:background .12s ease,border-color .12s ease,transform .06s ease}
+button:hover:not(:disabled){background:var(--flat3);border-color:var(--gr)}
+button:active:not(:disabled){transform:translateY(1px)}
 button:disabled{opacity:.5;cursor:default}
+.styrknapp{padding:4px 9px;font-size:11.5px;min-height:28px;margin:0}
+.styrknapp.fare{border-color:var(--p-amber-700);color:var(--ad)}
+.styrknapp.fare:hover:not(:disabled){background:var(--p-amber-900);border-color:var(--ad)}
+.hovedknapp{font-size:12.5px;padding:6px 14px;min-height:32px;background:var(--p-phos-900);border-color:var(--p-phos-800);color:var(--gr);font-weight:700}
+.hovedknapp:hover:not(:disabled){background:#12341f;border-color:var(--gr)}
 select,input[type=search]{background:var(--bg-inset);color:var(--te);border:1px solid var(--ka2);border-radius:var(--r-sm);
-  padding:7px 9px;font:13px var(--sans);font-size:15px;max-width:100%}
+  padding:5px 10px;min-height:32px;font:13px var(--sans);max-width:100%}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gr);outline-offset:2px}
+#styringStatus{margin-top:8px;padding:7px 11px;border-radius:var(--r-sm);background:var(--flat2);border:1px solid var(--ka2);color:var(--te)}
+#styringStatus:empty{display:none}
 .pauselinja{margin-top:8px;background:#271e0d;border:1px solid #574312;color:var(--ad);
   font:700 12px var(--mono);padding:7px 12px;border-radius:4px;letter-spacing:.06em}
 .varselstripe{margin-top:8px;display:flex;flex-direction:column;gap:4px}
@@ -231,9 +239,9 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .stpill.on{color:var(--gr);background:#0d2418;border-color:#1d4d2e}
 .stpill.off{color:var(--ma);background:#101612;border-color:#233028}
 .stpill.paus{color:var(--ad);background:#271e0d;border-color:#574312}
-#logginn{position:fixed;inset:0;background:rgba(3,5,4,.92);z-index:92;display:flex;align-items:center;justify-content:center;padding:14px}
+#logginn{position:fixed;inset:0;background:rgba(3,5,4,.84);backdrop-filter:blur(4px);z-index:92;display:flex;align-items:center;justify-content:center;padding:14px}
 #logginn[hidden]{display:none}
-.logginn-boks{background:var(--flat);border:1px solid var(--ka2);border-radius:8px;padding:16px;width:min(480px,94vw);display:flex;flex-direction:column;gap:10px}
+.logginn-boks{background:var(--flat);border:1px solid var(--ka2);border-radius:var(--r-lg);padding:16px;width:min(480px,94vw);display:flex;flex-direction:column;gap:12px;box-shadow:0 16px 40px rgba(0,0,0,.75)}
 .logginn-kode{font:700 20px var(--mono);letter-spacing:.12em;text-align:center;padding:10px;background:#030504;border:1px solid var(--ka2);border-radius:4px;color:var(--gr);user-select:all}
 .logginn-rad{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 
@@ -343,7 +351,7 @@ footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px soli
   </span>
 </div>
 <div id="kortGrid" class="flate-grid" aria-label="Spillerkort i flåten"></div>
-<div class="linje" id="styringStatus" role="status" aria-live="polite" style="margin-top:6px"><span id="kjorAlleTekst"></span></div>
+<div class="linje" id="styringStatus" role="status" aria-live="polite"></div>
 
 <div class="grid2">
 <div>
@@ -1037,7 +1045,7 @@ function slektPopLukk(){
 /* ---------- Kjør alle (alle kort som mangler slot(s) på én gang) ---------- */
 async function kjorAlleNa(btn){
   if(!confirm('Kjør ALLE kort nå?\nStarter imp+nor for hvert kort som ikke kjører allerede (drift og eksisterende økter berøres ikke).'))return;
-  const st=$('kjorAlleTekst');
+  const st=$('styringStatus');
   btn.disabled=true;
   st.textContent='starter alle kort … (opptil ~10 sekunder)';
   try{
