@@ -5,9 +5,9 @@
   const STV = globalThis.ACH3 = Object.assign({ t: {}, washD: -9, mongD: -9, buyD: -9, tipD: -9, lsdD: -9, fbD: -9, s88: 0 }, globalThis.ACH3 || {});
   const say = s => { try { (globalThis.EX_SAY || (() => {}))('A3 ' + s) } catch (_) {} };
   // Utbyggingstak (regler 21.12: flåten skal henge rett bak Onkel-Akan på stv-lista,
-  // aldri foran). Settes via EX_CFG.stvTak (drift-imp: 40,85 mrd); aldrig under 3,2 mrd
-  // (erobringsmålet) så Stavanger alltid fullføres.
-  const TAK = Math.max(((globalThis.EX_CFG || {}).stvTak) | 0, 3.2e9);
+  // aldri foran). Settes via EX_CFG.stvTak (drift-imp: 40,85 mrd); 0 = intet tak (bygg alle 6 bygg + oljerigger til nivå 5).
+  const rawTak = Number((globalThis.EX_CFG || {}).stvTak) || 0;
+  const TAK = rawTak > 0 ? Math.max(rawTak, 3.2e9) : 0;
   // TAK må også finnes i page-scope (X-kallene) — injiser som window.__STV_TAK (uten await: eval er ikke async)
   try { X(t => { window.__STV_TAK = t }, TAK).catch(() => {}) } catch (_) {}
 
@@ -38,8 +38,8 @@
         const p = inf.btns.find(b => /Konvolutt/i.test(b.t || '') && !b.dis); if (p) { await globalThis.clickIdx(p.i); say('stv: streikekonvolutt'); return 'stv-streik-pay' }
         const w = inf.btns.find(b => /Vent den ut/i.test(b.t || '') && !b.dis); if (w) { await globalThis.clickIdx(w.i); return 'stv-streik-vent' }
       }
-      if (/Byggesjefen har et forslag/i.test(t)) { // Bjarne: konvolutt (−40 % byggetid, +10 mistanke)
-        const g = inf.btns.find(b => /Gi ham konvolutten/i.test(b.t || '') && !b.dis); if (g) { await globalThis.clickIdx(g.i); say('stv: Bjarne-konvolutt'); return 'stv-bjarne-pay' }
+      if (/Byggesjef|BJARNE|grævla mykje/i.test(t + ' ' + ((inf && inf.body) || ''))) { // Bjarne: alltid gi ham konvolutten (−40 % byggetid)
+        const g = inf.btns.find(b => /Gi ham konvolutten|konvolutt/i.test(b.t || '') && !b.dis); if (g) { await globalThis.clickIdx(g.i); say('stv: Bjarne-konvolutt'); return 'stv-bjarne-pay' }
         const n = inf.btns.find(b => /Nei takk/i.test(b.t || '') && !b.dis); if (n) { await globalThis.clickIdx(n.i); return 'stv-bjarne-nei' }
       }
       if (/Revisor Rønnaug/i.test(t)) { // revisjon: bestå med mis>60 = Side 88. Makuler først når mis>60, ellers kaffe/papirene
@@ -74,78 +74,83 @@
   async function stvStep() {
     try {
       const st = await X(() => { if (typeof stvOn !== 'function' || !S || !S.stv) return null; const v = S.stv, b = v.b || {};
-        return { on: !!stvOn(), here: !!stvHere(), wh: (typeof stvWh === 'function') ? stvWh() : 0, mis: v.mis | 0, done: !!v.won,
-          goals: (typeof stvGoals === 'function') ? stvGoals() : null, tip: !!(v.tip && v.tip.until > S.day), dagD: v.dagD | 0, money: Math.round(S.money), day: S.day,
+        const tak = window.__STV_TAK || 0;
+        const g = (typeof stvGoals === 'function') ? stvGoals() : null;
+        // Neste bygg/utbygging: alle 6 bygg (inkl. borerigg, lisens PL 069 og villa) til nivå 5 (STV_LV)
+        let next = null;
+        const want = ['supply', 'kons', 'rigg', 'felt', 'villa', 'hotell'];
+        for (const id of want) { const t = stvT(id); if (t && !b[id]) { next = { id, cost: stvCost(t, 1) }; break } }
+        if (!next && !(tak > 0 && g && g.val >= tak)) {
+          const exp = want.map(id => { const t = stvT(id); const bb = b[id]; if (!t || !bb || !stvBuilt(bb) || (bb.lv | 0) >= STV_LV) return null; return { id, cost: stvCost(t, (bb.lv | 0) + 1) } }).filter(Boolean);
+          if (exp.length) {
+            // Prioriter borerigg og oljefelt (lisens PL 069) når vi har råd, ellers billigste neste oppgradering
+            const oil = exp.find(e => (e.id === 'rigg' || e.id === 'felt') && stvWh() >= e.cost);
+            next = oil || exp.reduce((a, c) => c.cost < a.cost ? c : a);
+          }
+        }
+        const allMax = typeof STV_T !== 'undefined' && STV_T.every(t => b[t.id] && stvBuilt(b[t.id]) && (b[t.id].lv | 0) >= STV_LV);
+        const capDone = allMax || (tak > 0 && g && g.types >= 4 && g.val >= tak && !!v.won);
+        return { on: !!stvOn(), here: !!stvHere(), wh: (typeof stvWh === 'function') ? stvWh() : 0, capLeft: (typeof stvCapLeft === 'function') ? stvCapLeft() : 0, mis: v.mis | 0, done: !!v.won,
+          goals: g, tip: !!(v.tip && v.tip.until > S.day), dagD: v.dagD | 0, money: Math.round(S.money), day: S.day,
           builds: Object.entries(b).filter(([, x]) => x && x.bld).map(([k, x]) => k + ':' + (x.bld.d0 + x.bld.dur - S.day)),
-          free: (typeof stvBuild === 'function') ? true : false } });
+          next, allMax, capDone } });
       if (!st || !st.on) return null;
-      if (st.here && st.done) { // Stavanger vunnet — reis hjem til Oslo, der går dagene videre
-        await globalThis.closeAll();
-        await X(() => { try { stvHome() } catch (_) {} return 1 }); await globalThis.wait(900);
-        const gone = await X(() => { try { return stvHere() ? 0 : 1 } catch (_) { return 0 } });
-        if (!gone) { const b = await X(() => { const s = [...document.querySelectorAll('#slip footer button,#slip .body button')].find(b => !b.disabled && /reis hjem|hjem til oslo/i.test(b.innerText)); if (b) { b.click(); return 1 } return 0 }); await globalThis.wait(900) }
-        say('stv: reiser hjem etter fullført Stavanger'); return 'stv-hjem';
-      }
       if (st.here) {
-        // 0) anbud på første kjøp av hotell (status-tomt med anbud) — +12 mistanke (Side 88-materiale)
-        if (!st.tip && st.wh < 35e6) { /* vent på hvitvask før tips */ }
-        // 1) Mongstad-tips når rimelig (30 mill hvitt) og ikke aktivt — 25 % på rigg+felt
+        // 1) Mongstad-tips når tilgjengelig (25 % rabatt på rigg+lisens)
         if (!st.tip && st.wh >= 35e6 && STV.tipD !== st.day) { STV.tipD = st.day; await X(() => { try { stvMongstad() } catch (_) {} return 1 }); return 'stv-mongstad' }
-        // 1b) bygg hotell lv1 når hvitt ≥ 200 m (anbud-sjanse i kjøpsmodalen håndteres av stvBuy-modal: anb-kryss)
-        // 2) kjøp neste tomt/utbygging: mål = alle 4 mål-tomter lv1, så verdi ≥ 3 mrd
-        if (st.wh > 10e6) {
+        // 2) Kjøp neste tomt / utbygging (alle 6 bygg inkl. alle oljerigger til nivå 5)
+        if (st.next && st.wh >= st.next.cost && STV.buyFail !== st.day) {
           const open = await X(() => { const v = document.querySelector('#veil'); return !!(v && !v.hidden && document.querySelector('#slip')) });
           if (!open) {
-          const plan = await X(() => { // neste kjøp i prioritet (margin 3,2 mrd — oljeprisen svinger)
-            const b = S.stv.b || {}, want = ['supply', 'kons', 'rigg', 'felt', 'villa', 'hotell'];
-            for (const id of want) { const t = stvT(id); if (t && !b[id]) return { id, cost: stvCost(t, 1) } }
-            const g = stvGoals(); if (g.val >= (window.__STV_TAK || 3.2e9)) return null;
-            const exp = ['supply', 'kons', 'rigg', 'felt', 'hotell'].map(id => { const t = stvT(id); const bb = b[id]; if (!t || !bb || !stvBuilt(bb) || (bb.lv | 0) >= STV_LV) return null; return { id, cost: stvCost(t, (bb.lv | 0) + 1) } }).filter(Boolean);
-            if (!exp.length) return null;
-            let best = exp[0]; for (const e of exp) if (e.cost < best.cost) best = e;
-            return best;
-          });
-          if (plan && st.wh >= plan.cost && STV.buyFail !== st.day) {
-            // HELE kjøpet i ett steg: stvBuild → [data-buy] → anbud → «Start byggingen» → bekreft bld, før vi slipper loopen
             await globalThis.closeAll(); await X(() => { try { stvBuild() } catch (_) {} return 1 }); await globalThis.wait(900);
             let ok = false;
             for (let k = 0; k < 6 && !ok; k++) {
-              const r = await X(id => { try { const b = document.querySelector(`#slip [data-buy="${id}"]`); if (b && !b.disabled) { b.click(); return 1 } return 0 } catch (_) { return 0 } }, plan.id);
+              await X(id => { try { const b = document.querySelector(`#slip [data-buy="${id}"]`); if (b && !b.disabled) { b.click(); return 1 } return 0 } catch (_) { return 0 } }, st.next.id);
               await globalThis.wait(900);
-              // navn i kjøpsmodalen: standardnavnet kan stryke i navnekontrollen («Ali») — sett et rent navn
-              await X(n => { try { const nm = document.querySelector('#slip #stvNm'); if (nm) { nm.value = n; nm.dispatchEvent(new Event('input', { bubbles: true })) ; return 1 } return 0 } catch (_) { return 0 } }, 'Ocean Baron');
+              await X(n => { try { const nm = document.querySelector('#slip #stvNm'); if (nm) { nm.value = n; nm.dispatchEvent(new Event('input', { bubbles: true })); return 1 } return 0 } catch (_) { return 0 } }, 'Ocean Baron');
               await globalThis.wait(200);
               await X(() => { try { const cb = document.querySelector('#slip #stvAnb'); if (cb && !cb.checked && !cb.disabled) { cb.click(); return 1 } return 0 } catch (_) { return 0 } });
               const go = await X(() => { const b = document.querySelector('#slip #stvGoB'); if (b && !b.disabled && b.offsetParent !== null) { b.click(); return 1 } return 0 });
-              if (go) { for (let w = 0; w < 6; w++) { await globalThis.wait(700); const done = await X(id => { try { const b = (S.stv.b || {})[id]; return !!(b && b.bld) } catch (_) { return false } }, plan.id); if (done) { ok = true; break } } }
+              if (go) { for (let w = 0; w < 6; w++) { await globalThis.wait(700); const done = await X(id => { try { const b = (S.stv.b || {})[id]; return !!(b && b.bld) } catch (_) { return false } }, st.next.id); if (done) { ok = true; break } } }
               else await globalThis.wait(600);
             }
-            if (ok) { say('stv: kjøpt + bygging i gang: ' + plan.id); return 'stv-buy ' + plan.id }
-            STV.buyFail = st.day; say('stv: kjøp ' + plan.id + ' feilet i dag — prøver i morgen'); await globalThis.closeAll(); return 'stv-buyfail ' + plan.id;
-          }
+            if (ok) { say('stv: kjøpt + bygging i gang: ' + st.next.id); return 'stv-buy ' + st.next.id }
+            STV.buyFail = st.day; say('stv: kjøp ' + st.next.id + ' feilet i dag — prøver i morgen'); await globalThis.closeAll(); return 'stv-buyfail ' + st.next.id;
           }
         }
-        // 3) hvitvask: banken — sett inn 25 % og vask alt til kapasiteten (mål: hvitt ≥ 3,4 mrd til alle tomter)
-        const whTarget = 34e8;
-        if (st.day !== STV.washD && st.wh < whTarget) { const dirty = await X(() => Math.max(0, Math.round(S.money) - 3e6) > 0 && stvCapLeft() > 0 ? true : false);
-          if (dirty) { STV.washD = st.day; await globalThis.closeAll(); await X(() => { try { bankDialog() } catch (_) {} return 1 }); await globalThis.wait(900);
-            await clickSel('#slip #bankWrap [data-in="0.25"]'); await globalThis.wait(700);
+        // 3) Hvitvask i Zürich: vask opp mot neste utbyggingskostnad (minst 3,4 mrd)
+        const whTarget = Math.max(34e8, st.next ? st.next.cost + 50e6 : 0);
+        if (st.day !== STV.washD && !st.capDone && st.wh < whTarget && st.capLeft > 0) {
+          const dirty = await X(() => (Math.max(0, Math.round(S.money) - 3e6) > 0 || (typeof stvDirty === 'function' && stvDirty() > 0)) && stvCapLeft() > 0);
+          if (dirty) {
+            STV.washD = st.day; await globalThis.closeAll(); await X(() => { try { bankDialog() } catch (_) {} return 1 }); await globalThis.wait(900);
+            await clickSel('#slip #bankWrap [data-in="0.5"]') || await clickSel('#slip #bankWrap [data-in="0.25"]'); await globalThis.wait(700);
             await clickSel('#stvZur [data-wash="1"]'); await globalThis.wait(700);
-            say('stv: bank + vask'); await globalThis.closeAll(); return 'stv-wash' }
+            say('stv: bank + vask'); await globalThis.closeAll(); return 'stv-wash';
+          }
         }
-        // 3b) ingenting å kjøpe/vaske: vent dagen videre i Stavanger (spillets egen stvWaitDay) så Madla/revisjon/snorklipping kommer
+        // 4) Ferdig utbygd (eller nådd taket, eller ingenting bygger og mangler hvitt/vaskekapasitet) → reis hjem til Oslo
+        const needHome = (st.capDone && !st.builds.length) || (!st.builds.length && st.next && st.wh < st.next.cost && (st.capLeft <= 0 || st.money < 5e6));
+        if (needHome) {
+          await globalThis.closeAll();
+          await X(() => { try { stvHome() } catch (_) {} return 1 }); await globalThis.wait(900);
+          const gone = await X(() => { try { return stvHere() ? 0 : 1 } catch (_) { return 0 } });
+          if (!gone) { await X(() => { const s = [...document.querySelectorAll('#slip footer button,#slip .body button')].find(b => !b.disabled && /reis hjem|hjem til oslo/i.test(b.innerText)); if (s) s.click() }); await globalThis.wait(900) }
+          say('stv: reiser hjem (' + (st.capDone ? 'fullt utbygd' : 'venter på mer hvitt/kap') + ')'); return 'stv-hjem';
+        }
+        // 5) Bygg pågår eller trenger dag-avansering i Stavanger: vent dagen videre
         if (STV.waitD !== st.day) {
           STV.waitD = st.day;
           await X(() => Promise.race([stvWaitDay(), new Promise(r => setTimeout(r, 15000))]).catch(() => 1));
           return 'stv-vent-dag';
         }
       } else {
-        // reis til Stavanger (ingen annen by aktiv, ingen dialog åpen) — klikk Fly i samme steg
+        // Reis til Stavanger med fly når det er utbygging/vasking å gjøre under taket
         const away = await X(() => { try { return !!(bgHere && bgHere()) || !!(ktsHere && ktsHere()) || !!(nordHere && nordHere()) } catch (_) { return false } });
         const open = await X(() => { const v = document.querySelector('#veil'); return !!(v && !v.hidden && document.querySelector('#slip')) });
-        if (away || open) return null;
-        const needHere = await X(() => { try { const v = S.stv; return !v.won && !v.madlaWin && !v.madlaGave ? true : false } catch (_) { return false } }); // bli der til Madla er avgjort
-        if (st.goals && (st.goals.types < 4 || st.goals.val < TAK || needHere) && st.money > 20000 && STV.buyD !== st.day) {
+        if (away || open || st.capDone) return null;
+        const canDo = st.builds.length > 0 || (st.next && st.wh >= st.next.cost) || (st.capLeft > 0 && st.money > 15e6) || (!st.done && st.wh >= 30e6);
+        if (canDo && st.money > 20000 && STV.buyD !== st.day) {
           STV.buyD = st.day; await globalThis.closeAll(); await X(() => { try { stvGo() } catch (_) {} return 1 });
           for (let k = 0; k < 7; k++) { await globalThis.wait(800); if (await clickSel('#slip .stvrt[data-v="fly"]')) break }
           say('stv: reiste (fly)'); return 'stv-travel';
@@ -173,29 +178,19 @@
   async function fbStep() {
     try {
       const st = await X(() => { if (typeof fbLive !== 'function' || !S) return null; const F = S.fb; if (!fbGF() || !fbLive()) return null;
-        return { cur: F && F.cur ? { id: F.cur.id, g: FB_O[F.cur.id].g, c: FB_O[F.cur.id].c, q: FB_O[F.cur.id].q, until: F.cur.until } : null, here: !!(CT_TRIP) ? CT_TRIP : null, money: Math.round(S.money), day: S.day, inv: S.inv ? { kok: S.inv.kok | 0, her: S.inv.her | 0 } : null } });
-      if (!st) return null;
-      if (st.cur && !st.here && STV.fbD !== st.day && !STV.want) {
-        STV.fbD = st.day;
+        const away = (typeof bgHere === 'function' && bgHere()) || (typeof nordHere === 'function' && nordHere()) || (typeof stvHere === 'function' && stvHere()) || (typeof ktsHere === 'function' && ktsHere());
+        return { cur: F && F.cur ? { id: F.cur.id, g: FB_O[F.cur.id].g, c: FB_O[F.cur.id].c, q: FB_O[F.cur.id].q, until: F.cur.until } : null, away, money: Math.round(S.money), day: S.day } });
+      if (!st || !st.cur || st.away) return null;
+      if (STV.fbD !== st.day && !STV.want) {
         const open = await X(() => { const v = document.querySelector('#veil'); return !!(v && !v.hidden && document.querySelector('#slip')) });
-        if (open) return null; // la eksisterende dialog bli ferdig håndtert først
-        const dest = st.cur.c === 'co' ? 'co' : 'th';
-        STV.want = st.cur.g; say('fb: bestilling ' + st.cur.id + ' — reiser til ' + dest);
-        await globalThis.closeAll(); await X(() => { try { doBuy() } catch (e) { say('fb: doBuy ' + String(e).slice(0, 50)) } return 1 }); return 'fb-travel';
-      }
-      if (st.here) { // i landet: buyDialog åpnet — kjøp maks av bestillingsvaren via data-max, så Videre
-        const row = await X(g => {
-          try {
-            const sl = document.querySelector('#slip');
-            if (!sl || !sl.classList.contains('buydlg')) return null;
-            const mx = sl.querySelector(`[data-max="${g}"]`);
-            if (mx && !mx.disabled) { mx.click(); return 'maks' }
-            const nx = [...sl.querySelectorAll('footer button,.body button')].find(b => !b.disabled && /videre|neste|ferdig|ok/i.test(b.innerText || ''));
-            if (nx) { nx.click(); return 'videre' }
-            return null;
-          } catch (_) { return null }
-        }, st.cur.g);
-        if (row) { await globalThis.wait(500); return 'fb-kjop ' + row }
+        if (open) return null;
+        STV.fbD = st.day;
+        // bot.js + extra.js (STATE.fbDest) velger landet, klikker REIS HIT, ansetter Pedro (#fbHire), kjøper Flodhest (#ctHipB) og kjøper >= o.q!
+        if (globalThis.STATE) globalThis.STATE.fbDest = st.cur.c;
+        say('fb: bestilling ' + st.cur.id + ' — starter reise til ' + st.cur.c);
+        await globalThis.closeAll();
+        await X(() => { document.querySelector('#aBuy')?.click() });
+        return 'fb-travel';
       }
     } catch (e) { say('FB STEP ERR ' + String(e).slice(0, 90)) }
     return null;
@@ -217,28 +212,31 @@
     return null;
   }
 
-  // ---------- land-velger + kjøpsdialog (brukes av fbStep og volumeStep) ----------
+  // ---------- land-velger + kjøpsdialog (brukes av volumeStep) ----------
   async function buyDialogStep() {
     try {
       if (!STV.want) return null;
       const st = await X(() => { const sl = document.querySelector('#slip'); if (!sl) return null;
-        const c = sl.classList.contains('buydlg') ? 'buy' : (sl.querySelector('.countrylist') ? 'land' : null);
+        const c = sl.querySelector('#buyOk') || sl.classList.contains('buydlg') ? 'buy' : (sl.querySelector('.countrylist') ? 'land' : null);
         if (!c) return null;
-        const fb = S && S.fb && S.fb.cur ? FB_O[S.fb.cur.id] : null;
-        const trip = (typeof CT_TRIP !== 'undefined') ? CT_TRIP : null;
-        const want = fb && trip ? fb.g : 'lsd';
-        return { mode: c, want, fb: fb ? { id: fb.id, g: fb.g, c: fb.c } : null, trip, money: Math.round(S.money) } });
+        return { mode: c, want: 'lsd', money: Math.round(S.money) } });
       if (!st) return null;
-      if (st.mode === 'land') { // velg riktig land
-        const id = st.fb ? st.fb.c : 'nl';
-        const ok = await X(id2 => { try { const b = document.querySelector(`#slip .countrylist button[data-id="${id2}"]`); if (b && !b.classList.contains('lk') && !b.disabled) { b.click(); return 1 } return 0 } catch (_) { return 0 } }, id);
+      if (st.mode === 'land') { // velg Nederland + klikk REIS HIT
+        const ok = await X(id2 => { try { document.querySelector('#mapTipOk')?.click(); const b = document.querySelector(`#slip .countrylist button[data-id="${id2}"]`); if (!b || b.classList.contains('lk') || b.disabled) return 0; b.click(); return 1 } catch (_) { return 0 } }, 'nl');
         if (!ok) { STV.want = null; await globalThis.closeAll(); return 'buy:land-nei' }
-        await globalThis.wait(600); return 'buy:land ' + id;
+        await globalThis.wait(300);
+        await X(() => [...document.querySelectorAll('#slip button')].find(b => /REIS HIT/i.test(b.innerText))?.click());
+        await globalThis.wait(600); return 'buy:land nl';
       }
-      // buydlg: klikk data-max på ønsket vare, deretter Videre
-      const r = await X(g => { try { const sl = document.querySelector('#slip');
-        const mx = sl.querySelector(`[data-max="${g}"]`); if (mx && !mx.disabled) { mx.click(); return 'maks' }
-        const nx = [...sl.querySelectorAll('footer button,.body button')].find(b => !b.disabled && /videre|neste|ferdig|ok/i.test(b.innerText || '')); if (nx) { nx.click(); return 'videre' }
+      // buydlg: ansett Pedro (#fbHire) + kjøp Flodhest (#ctHipB) hvis i Colombia, deretter kjøp ønsket vare + #buyOk
+      const r = await X(async g => { try { const sl = document.querySelector('#slip');
+        const w = ms => new Promise(res => setTimeout(res, ms));
+        const fh = sl.querySelector('#fbHire'); if (fh && !fh.disabled) { fh.click(); await w(250) }
+        const hb = sl.querySelector('#ctHipB'); if (hb && !hb.disabled) { hb.click(); await w(250) }
+        const mx = sl.querySelector(`[data-max="${g}"]`); if (mx && !mx.disabled) { mx.click(); await w(200) }
+        const ok = sl.querySelector('#buyOk');
+        if (ok && !ok.disabled) { ok.click(); return 'videre' }
+        const nx = [...sl.querySelectorAll('footer button,.body button')].find(b => !b.disabled && /videre|neste|ferdig|ok|kjøp/i.test(b.innerText || '')); if (nx) { nx.click(); return 'videre' }
         return null } catch (_) { return null } }, st.want);
       if (r) { if (r === 'videre') STV.want = null; await globalThis.wait(500); return 'buy:' + r + ' ' + st.want }
     } catch (e) { say('BUY ERR ' + String(e).slice(0, 90)) }

@@ -85,11 +85,7 @@ await page.evaluate(() => { try {
     hsSubmit.__holdbak = 1;
   } // hold-bak-vakt: aldri foran Onkel-Akan på Norgeslista (regler)
   if (typeof hsFinal === 'function' && !hsFinal.__holdbak) { const _hf = hsFinal; hsFinal = async function () { try { return await _hf.apply(this, arguments) } catch (_) { return null } }; hsFinal.__holdbak = 1 }
-  if (typeof favorScene === 'function' && !favorScene.__ep) {
-    const _fs = favorScene;
-    favorScene = function () { const pr = _fs.apply(this, arguments); setTimeout(() => { try { const b = [...document.querySelectorAll('#slip button')].find(x => /Krev noe tilbake|Demand something back/.test(x.textContent || '')); if (b) b.click() } catch (_) {} }, 900); return pr };
-    favorScene.__ep = 1;
-  }
+  // Tjenester (favorScene) håndteres nå av bot.js/extra.js (velger Hjelp → samler og ringer inn Enke/Bakermester Bøe/Kioskeier/Treneren).
   if (typeof gameOver === 'function' && !gameOver.__slekt) {
     const _go = gameOver;
     gameOver = async function (r) {

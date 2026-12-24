@@ -192,15 +192,15 @@ async function heliEarlyStep(s) {
 }
 
 // ---------- Bergen v2 ----------
-const BG_ORDER = ['nyg', 'aas', 'fis', 'san', 'nor'];
+const BG_ORDER = ['nyg', 'aas', 'fis', 'san', 'nor', 'bry'];
 async function bgState() { return X(() => { if (!S || !S.bg || !S.bg.on || typeof bgHere !== 'function') return null; const b = S.bg, d = b.d || {};
   const has = k => !!(d[k] && !d[k].old);
   const rnBlock = !!(S.rn && (S.rn.cur || S.rn.offer)) || (S.day >= dayOf(1993, 12, 10) && S.day <= dayOf(1994, 3, 5)) || S.day >= dayOf(1999, 9, 1);
-  return { here: !!bgHere(), dry: typeof bgRain === 'function' ? !bgRain() : false, won: b.wonN | 0, buek: has('nyg'), sludd: has('aas'), dryWin: !!b.dryWin, heli: !!S.heli, rnBlock,
+  return { here: !!bgHere(), dry: typeof bgRain === 'function' ? !bgRain() : false, taken: !!b.taken, won: b.wonN | 0, buek: has('nyg'), sludd: has('aas'), dryWin: !!b.dryWin, heli: !!S.heli, rnBlock,
     // Bergen v2 (oppdatert live-spill): b.next = rolig-periode etter hver vinn, fDay = kamp brukt i dag, cool = per-bydel-cooldown
     rolig: Math.max(0, (b.next | 0) - S.day), fIdag: b.fDay === S.day,
     cool: Math.max(0, ...Object.values(b.cool || {}).map(v => (v | 0) - S.day)), eide: Object.keys(d).filter(k => !d[k].old) } }) }
-const bgDone = g => g && g.won >= 1 && g.buek && g.sludd && g.dryWin;
+const bgDone = g => g && g.taken;
 
 async function bgDialog(inf) {
   const g = await bgState();
@@ -230,9 +230,7 @@ async function bgDialog(inf) {
       const c = await clickBtn(/^Lukk|^Close/);
       if (c) { say(`Bergen: ${g.rolig > 0 ? 'rolig ' + g.rolig + ' d' : g.fIdag ? 'kamp brukt i dag' : 'cooldown ' + g.cool + ' d'} – lukker og venter`); return 'bg-rolig-close' }
     }
-    const needOnlyDry = g.won >= 1 && g.buek && g.sludd;
-    let f = null;
-    if (!(needOnlyDry && !g.dry)) f = (!g.buek && open.includes('nyg') && 'nyg') || (!g.sludd && open.includes('aas') && 'aas') || ((g.dry || g.won < 1) && BG_ORDER.find(x => open.includes(x))) || null;
+    const f = (!g.buek && open.includes('nyg') && 'nyg') || (!g.sludd && open.includes('aas') && 'aas') || BG_ORDER.find(x => open.includes(x)) || null;
     if (f) { await clickSel(`#slip button.bg2ta[data-f="${f}"]`); say(`Bergen: angriper ${f}${g.dry ? ' (opphold)' : ''}`); return 'bg-fight ' + f }
     const w = await clickBtn(/Vent|Wait/i); if (w) return 'bg-wait';
     const c = await clickBtn(/^Lukk|^Close/); if (c) return 'bg-close';
@@ -343,9 +341,9 @@ async function skDialog(inf) {
     const fz = [...s.querySelectorAll('.fzc[data-fz]')].filter(b => !b.disabled && !b.classList.contains('off')).map(b => b.dataset.fz);
     return { late, bg, nazi, swe, naziDone, fz };
   });
-  const order = st.nazi ? ['heli', 'alt', 'vapen', 'torp', 'venner', 'bare']
-    : (st.late || st.swe) ? ['kabh', 'kab', 'heli', 'kurt', 'alt', 'vapen', 'torp', 'venner', 'bare']
-    : ['alt', 'vapen', 'torp', 'venner', 'bare'];
+  // Alltid bruk helikopteret når klart (1 gang/mnd), ellers alltid send alt
+  const order = (st.late || st.swe) ? ['kabh', 'kab', 'heli', 'kurt', 'alt', 'vapen', 'torp', 'venner', 'bare']
+    : ['heli', 'alt', 'vapen', 'torp', 'venner', 'bare'];
   let chosen = order.find(k => st.fz.includes(k)) || null;
   if (chosen) await clickSel(`#slip .fzc[data-fz="${chosen}"]`);
   let odds = await X(() => {
@@ -355,11 +353,8 @@ async function skDialog(inf) {
     const t = (s?.innerText || '').match(/(\d{1,3})\s*%\s*(?:sjanse|chance)/i);
     return t ? +t[1] : 50;
   });
-  if (st.bg && (odds < 85 || st.naziDone) && st.fz.includes('heli') && chosen !== 'heli') {
-    chosen = 'heli'; await clickSel('#slip .fzc[data-fz="heli"]'); odds = 95;
-  }
-  const mustFight = st.nazi || st.bg || st.late || st.swe;
-  const fight = mustFight || odds >= 55;
+  const mustFight = st.nazi || st.bg || st.late || st.swe || chosen === 'heli';
+  const fight = mustFight || odds >= 50;
   const ok = await X(f => { const b = document.querySelector(f ? '#slip #skR' : '#slip #skL'); if (b && !b.disabled) { b.click(); return true } return false }, fight);
   if (!ok) return null;
   if (mustFight) say(`kamp: slåss (${chosen || 'std'}, ${odds}%)${st.nazi ? ' [NAZI]' : st.bg ? ' [Bergen]' : st.swe ? ' [Svensken]' : ' [1999]'}`);

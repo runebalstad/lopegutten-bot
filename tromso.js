@@ -9,9 +9,12 @@
   globalThis.TRLOG = [];
   const log = s => { TRLOG.push(s); if (TRLOG.length > 200) TRLOG.shift() };
   globalThis.trInfo = () => E(() => {
-    if (!S || !S.imp || S.over || typeof nordS !== 'function') return null;
+    if (!S || S.over || S.wk || typeof nordS !== 'function') return null;
+    if (!(S.imp || S.godfather || (S.rankIdx | 0) >= 5)) return null; // Tromsø er åpen fra Gudfar (også før år 2000)
     const N = nordS(), d = dayDate(S.day);
-    return { here: !!N.here, king: !!N.king, sec: { ...N.sec }, c: { ...N.c }, trips: N.trips | 0, dark: nordSeason() === 'dark',
+    const away = (typeof bgHere === 'function' && bgHere()) || (typeof stvHere === 'function' && stvHere()) || (typeof ktsHere === 'function' && ktsHere());
+    const block = !!(S.rn && (S.rn.cur || S.rn.offer)) || (!S.imp && typeof dayOf === 'function' && S.day >= dayOf(1999, 12, 1));
+    return { here: !!N.here, king: !!N.king, sec: { ...N.sec }, c: { ...N.c }, trips: N.trips | 0, dark: nordSeason() === 'dark', away, block,
       month: d.getMonth(), date: d.getDate(), money: S.money, fs: N.fs | 0, cap: N.here ? ({ fly: 3000, boat: 9000 })[N.here.via] || 3000 : 3000, soppOn: typeof nordSoppOn === 'function' && !!nordSoppOn(), soppDone: (N.fsY | 0) >= (N.king ? 40000 : 12000), inv: { ...S.inv }, free: nordFree(), fight: nordHasFight(),
       jobNeed: Object.fromEntries(NORD_PL.filter(p => !N.sec[p]).map(p => { const j = N.jobs[p] && NORD_JOBS.find(j => j.id === N.jobs[p]); return [p, j && j.need && j.need.g ? [j.need.g, j.need.q] : null] })) };
   });
@@ -72,7 +75,14 @@
   const settleNord = async () => { for (let k = 0; k < 6; k++) { const i = await info2(); if (!i) return; const h = await handle(i); if (h === 'decide') await fallback(i); await wait(500) } };
   async function goNorth() {
     await closeAll();
-    await E(() => document.querySelector('#impCard .r[data-i="nord"]')?.click()); await wait(1000);
+    const opened = await E(() => {
+      const b = document.querySelector('#impCard .r[data-i="nord"]') || document.querySelector('#nordLock');
+      if (b) { b.click(); return true }
+      if (typeof nordDialog === 'function') { setTimeout(() => nordDialog(), 10); return true }
+      return false;
+    });
+    if (!opened) return null;
+    await wait(1000);
     if (!(await primary())) { await closeAll(); return null }
     await wait(900);
     const ok = await click('#slip .ngo[data-v="fly"]'); await wait(1500);
@@ -99,8 +109,8 @@
         const r = await northStep(t); if (r) return r;
         return await goHome();
       }
-      if (t.fs > 0) { const r = await sellSopp(); if (r) return r }
-      if (!t.king) {
+      if (t.fs > 0 && !t.away) { const r = await sellSopp(); if (r) return r }
+      if (!t.king && !t.away && !t.block) {
         // fly north when it is dark (the flight takes 2 days, so from 19 Nov) or to keep taking places
         const fightTime = allSec && (t.dark || (t.month === 10 && t.date >= 19));
         const miss = missing(t);
@@ -108,7 +118,7 @@
         STATE.trBuy = !allSec && miss.length ? miss : null;
       }
       // autumn: a fleinsopp trip when there is room in the season
-      if (t.soppOn && t.money > 1e6 && !t.soppDone) { const r = await goNorth(); if (r) return r }
+      if (t.soppOn && !t.away && !t.block && t.money > 1e6 && !t.soppDone) { const r = await goNorth(); if (r) return r }
     }
     return _ma();
   };

@@ -33,21 +33,62 @@ const reserveOf = gi => Math.max(2000, gi.money * (gi.rank >= 1 ? 0.12 : 0.03)) 
 
 async function buyDialogAct() {
   const gi = await gameInfo();
-  if (gi.rank >= 5 && !gi.imp && globalThis.COAST !== false) { await E(() => document.querySelector('#slip footer button').click()); return 'coast-nobuy'; }
+  // Colombia / Thailand: ansett Pedro (#fbHire) og kjøp Flodhest (#ctHipB) når tilgjengelig
+  const ctExtras = await E(async () => {
+    const out = [];
+    const w = ms => new Promise(r => setTimeout(r, ms));
+    const isCo = !!document.querySelector('#slip.ctrw-co') || /COLOMBIA/i.test(document.querySelector('#slip header')?.innerText || '');
+    const isTh = !!document.querySelector('#slip.ctrw-th') || /THAILAND/i.test(document.querySelector('#slip header')?.innerText || '');
+    if (isCo || isTh) {
+      // Vent kort på at fbCard/ctHipCard skal monteres i modalen (de bruker setInterval)
+      for (let k = 0; k < 10; k++) {
+        if (document.querySelector('#slip #fbHire, #slip #ctHipB, #slip #ctTigB')) break;
+        await w(100);
+      }
+      const fh = document.querySelector('#slip #fbHire');
+      if (fh && !fh.disabled) { fh.click(); out.push('pedro-ansatt'); await w(250) }
+      const hb = document.querySelector('#slip #ctHipB');
+      if (hb && !hb.disabled) { hb.click(); out.push('flodhest-kjopt'); await w(250) }
+      const tb = document.querySelector('#slip #ctTigB');
+      if (tb && !tb.disabled) { tb.click(); out.push('tiger-kjopt'); await w(250) }
+    }
+    const fb = (S && S.fb && S.fb.cur && typeof FB_O !== 'undefined') ? FB_O[S.fb.cur.id] : null;
+    const cid = isCo ? 'co' : isTh ? 'th' : null;
+    const needFb = (fb && cid && fb.c === cid) ? { id: S.fb.cur.id, g: fb.g, q: fb.q } : null;
+    return { out, needFb, cid };
+  });
+  if (gi.rank >= 5 && !gi.imp && globalThis.COAST !== false && !ctExtras.needFb && !STATE.spNeedSpr && !ctExtras.out.length) { await E(() => document.querySelector('#slip footer button').click()); return 'coast-nobuy'; }
   const rows = await E(() => [...document.querySelectorAll('#slip tbody tr')].map(tr => { const n = tr.querySelector('input[type=number]'); if (!n) return null; const c = tr.querySelectorAll('td'); return { id: n.dataset.id, price: +c[1].innerText.replace(/\D/g, '') } }).filter(Boolean));
   const title = (await info2()).title;
   const mult = /RUSSLAND/i.test(title) ? 450 : 250, DM = DMs[gi.rank];
-  let budget = Math.max(0, gi.money - reserveOf(gi)); if (budget < 500) budget = Math.max(0, gi.money - 300);
+  const curMoney = await E(() => S.money);
+  let budget = Math.max(0, curMoney - reserveOf({ ...gi, money: curMoney })); if (budget < 500) budget = Math.max(0, curMoney - 300);
   const B0 = budget, ids = rows.map(r => r.id);
   const items = rows.map(r => ({ ...r, margin: (gi.gp[r.id] - r.price) / r.price, target: Math.max(0, Math.round(mult * DM * (DMULT[r.id] || 1) * (r.id === 'her' && gi.rank >= 4 ? 1.3 : 1)) - gi.inv[r.id]) }))
     .filter(r => r.margin > (gi.rank >= 2 ? 0.9 : 0.4)).sort((a, b) => b.margin * gi.gp[b.id] - a.margin * gi.gp[a.id]);
   const q = {};
-  for (const j of gi.jobs) if (j.k === 'fetch' && ids.includes(j.g)) { const r = rows.find(r => r.id === j.g); const n = Math.min(j.q, Math.floor(budget / r.price)); if (n > 0) { q[j.g] = n; budget -= n * r.price } }
+  // Familiens bestilling (f.eks. Flodhesten Pedro: minst 20 000 g kokain) — alltid prioritet #1
+  if (ctExtras.needFb && ids.includes(ctExtras.needFb.g)) {
+    const r = rows.find(x => x.id === ctExtras.needFb.g);
+    const maxAff = Math.floor(Math.max(0, curMoney - 500000) / r.price);
+    const want = Math.max(ctExtras.needFb.q, Math.min(maxAff, Math.round(ctExtras.needFb.q * 1.05)));
+    const n = Math.min(want, maxAff);
+    if (n > 0) { q[ctExtras.needFb.g] = n; budget = Math.max(0, budget - n * r.price) }
+  }
+  // Spania-intro: trenger 2 000 l sprit til Sol-Bent
+  if (STATE.spNeedSpr && ids.includes('spr')) {
+    const r = rows.find(x => x.id === 'spr');
+    const needSpr = Math.max(0, 2200 - (gi.inv.spr | 0));
+    const n = Math.min(needSpr, Math.floor(Math.max(0, curMoney - 100000) / r.price));
+    if (n > 0) { q.spr = (q.spr || 0) + n; budget = Math.max(0, budget - n * r.price) }
+    if ((gi.inv.spr | 0) + (q.spr || 0) >= 2000) STATE.spNeedSpr = false;
+  }
+  for (const j of gi.jobs) if (j.k === 'fetch' && ids.includes(j.g)) { const r = rows.find(r => r.id === j.g); const n = Math.min(j.q, Math.floor(budget / r.price)); if (n > 0) { q[j.g] = (q[j.g] || 0) + n; budget -= n * r.price } }
   for (const pass of [0, 1]) for (const it of items) { const have = q[it.id] || 0; const capVal = pass === 0 ? (BADB.has(it.id) ? .4 : .6) * B0 : (BADB.has(it.id) ? .5 : .8) * B0; const room = Math.floor((capVal - have * it.price) / it.price); const n = Math.max(0, Math.min(it.target - have, room, Math.floor(budget / it.price))); if (n > 0) { q[it.id] = have + n; budget -= n * it.price } }
   await E((q) => { for (const [id, v] of Object.entries(q)) { const n = document.querySelector('#slip #n_' + id); if (!n) continue; n.value = v; n.dispatchEvent(new Event('input', { bubbles: true })) } }, q);
   STATE.lastBuyVal = Object.entries(q).reduce((a, [k, n]) => a + n * gi.gp[k], 0) + invValue(gi);
   const ok = await E(() => { const b = document.querySelector('#buyOk'); if (b && !b.disabled) { b.click(); return true } document.querySelector('#slip footer button').click(); return false });
-  return 'buy ' + JSON.stringify(q) + (ok ? '' : ' (none)');
+  return 'buy ' + (ctExtras.out.length ? '[' + ctExtras.out.join(',') + '] ' : '') + JSON.stringify(q) + (ok ? '' : ' (none)');
 }
 
 async function muleAct() {
@@ -205,6 +246,7 @@ async function mainAction() {
 globalThis.FIG = [ // [regex on title+body, choice text regex]
   [/JERMUND KAPPELEM/i, /BETAL JERMUND|^Betal/i], [/KAPPELEM KOMMER/i, /SELG TIL HAM/i], [/RØMLINGEN/i, /GI HAM KR/i], [/KUNSTTYVEN/i, /SI NEI/i],
   [/MC-KRIGEN/i, /HOLD DEG UNNA/i], [/TOMATER FRA SPANIA/i, /IKKE DENNE/i], [/HAN SA INGENTING/i, /BETAL FOR DEN BESTE/i], [/KNESKÅLEN/i, /ETTERGI/i],
+  [/Journalisten har bilder/i, /Kjøp bildene/i], [/Valgkampen/i, /Støtt|Gi |Ja/i],
 ];
 globalThis.BTN = [ // [regex, button text regex or fn]
   [/TOLLKONTROLL|SALG FULLFØRT|NY RANG|GRATULERER/i, null, 'primary'],
@@ -240,21 +282,64 @@ async function handle(inf) {
     const exp = /Bocco/i.test(inf.body) ? .65 * (invValue(gi) + 5000) : /Loco/i.test(inf.body) ? .65 * invValue(gi) * .5 : .65 * (illegal + 7500);
     const c = (exp < amt || gi.money < amt) ? 'ignore' : 'pay'; await E((c) => document.querySelector(`#slip .body button[data-v="${c}"]`).click(), c); return 'blackmail ' + c;
   }
-  if (/bzfight|\bsk2\b/.test(inf.cls) || /VIL HA DEN TILBAKE/i.test(inf.title)) { // sk2 / bzFight: kamp med skjulte #skL (gi fra/stikk av) og #skR (slåss), og .fa-dial + .fzc-troppvalg
+  // Tjenester (favslip):
+  // - «En bønn til Gudfaren» (favorScene): «Hjelp» gir tjenestekort i S.favP (Enke, Bakermester Bøe, Kioskeier, Treneren);
+  //   «Krev noe tilbake» gir ingen tjeneste. Velg Hjelp når mulig, ellers Krev noe tilbake (aldri Avslå).
+  // - Imperiet-tjenester (Journalisten / Politikeren): klikk primary («Stopp saken» / «Ring ham»).
+  if (/favslip/.test(inf.cls)) {
+    const en0 = inf.btns.filter(b => !b.dis);
+    const helpB = en0.find(b => /^Hjelp\b|^Help\b/i.test(b.t));
+    const demB = en0.find(b => /Krev noe tilbake|Demand something back/i.test(b.t));
+    const useB = en0.find(b => /Stopp saken|Ring ham|Stop the story|Call him/i.test(b.t));
+    const pick = useB || helpB || demB || en0.find(b => b.primary) || en0[0];
+    if (pick) { await clickIdx(pick.i); return 'fav ' + pick.t.slice(0, 28) }
+  }
+  // Innkalling av tjeneste (tjslip med pay/thank/press): betal når råd (0 % lekkasje), ellers takk, så bekreft
+  if (/tjslip/.test(inf.cls) && await E(() => !!document.querySelector('#slip [data-ch]'))) {
+    const ch = await E(() => {
+      const p = document.querySelector('#slip [data-ch="pay"]:not([disabled])');
+      const tk = document.querySelector('#slip [data-ch="thank"]:not([disabled])');
+      const b = p || tk;
+      if (b) b.click();
+      const ok = document.querySelector('#slip footer button.primary:not([disabled])');
+      if (ok) { ok.click(); return b ? b.dataset.ch : 'ok' }
+      return null;
+    });
+    if (ch) return 'fav-call ' + ch;
+  }
+  // Familiens bestillinger (inkl. Flodhesten Pedro): alltid velg «Avtale»
+  if (/fbslip|fbres/.test(inf.cls) || /FAMILIENS BESTILLINGER|Flodhesten Pedro/i.test(text)) {
+    const en0 = inf.btns.filter(b => !b.dis);
+    const av = en0.find(b => /Avtale|Deal/i.test(b.t)) || en0.find(b => b.primary) || en0[0];
+    if (av) { await clickIdx(av.i); return 'fb ' + av.t.slice(0, 28) }
+  }
+  // Byggesjef Bjarne i Stavanger: alltid gi ham konvolutten
+  if (/BYGGESJEF BJARNE|Byggesjefen har et forslag|grævla mykje/i.test(text)) {
+    const en0 = inf.btns.filter(b => !b.dis);
+    const g = en0.find(b => /Gi ham konvolutten|konvolutt/i.test(b.t));
+    if (g) { await clickIdx(g.i); return 'bjarne-konvolutt' }
+  }
+  // Reiser: bruk alltid fly når reisevalg-modal står oppe
+  if (await E(() => !!document.querySelector('#slip .bg2rt[data-v="fly"]:not([disabled]):not(.off), #slip .stvrt[data-v="fly"]:not([disabled]), #slip .ktsrt[data-v="fly"]:not([disabled]), #slip .ngo[data-v="fly"]:not([disabled])'))) {
+    const fl = await E(() => { const b = document.querySelector('#slip .bg2rt[data-v="fly"]:not([disabled]):not(.off), #slip .stvrt[data-v="fly"]:not([disabled]), #slip .ktsrt[data-v="fly"]:not([disabled]), #slip .ngo[data-v="fly"]:not([disabled])'); if (b) { b.click(); return b.className } return null });
+    if (fl) return 'travel-fly ' + fl;
+  }
+  if (/bzfight|\bsk2\b/.test(inf.cls) || /VIL HA DEN TILBAKE/i.test(inf.title)) { // sk2 / bzFight: alltid bruk helikopteret (1 gang/mnd), ellers alltid send alt
     if (await E(() => !!document.querySelector('#slip.skshake, #slip .skbig'))) { await wait(400); return 'sk-anim' }
     const d = await E(() => {
-      for (const k of ['alt', 'vapen', 'torp', 'venner']) { const c = document.querySelector(`#slip .fzc[data-fz="${k}"]:not(.off)`); if (c) { c.click(); break } }
+      let fz = null;
+      for (const k of ['heli', 'alt', 'vapen', 'torp', 'venner']) { const c = document.querySelector(`#slip .fzc[data-fz="${k}"]:not(.off):not([disabled])`); if (c) { c.click(); fz = k; break } }
       const dm = (document.querySelector('#slip .fa-dial b')?.textContent || '').match(/(\d{1,3})\s*%/);
-      if (dm) return { p: +dm[1] };
+      if (dm) return { p: +dm[1], fz };
       const t = document.querySelector('#slip .body')?.innerText || '';
       const m = t.match(/(\d{1,3})\s*%\s*sjanse/i) || t.match(/VINNE\s*(\d{1,3})\s*%/i);
       const mp = document.querySelector('#slip .skmeter')?.dataset?.p;
-      return { p: m ? +m[1] : (mp ? +mp : null) };
+      return { p: m ? +m[1] : (mp ? +mp : null), fz };
     });
-    const good = d.p != null && d.p >= 60; // vinne bydelen gir +status og oppgradering, tape og gi fra seg koster det samme, så slåss bare med god odds
+    const good = d.fz === 'heli' || (d.p != null && d.p >= 50); // slåss alltid når vi er sterkest (med helikopter er vi alltid sterkest)
     const r = await E((g) => { const b = document.querySelector(g ? '#skR' : '#skL'); if (b && !b.disabled) { b.click(); return true } return false }, good);
     if (good && r) await wait(700);
-    return 'sk ' + (good ? 'forsvar' : 'gi-fra') + ' (' + (d.p == null ? '?' : d.p + '%') + ')' + (r ? '' : ' ?');
+    return 'sk ' + (good ? 'forsvar' : 'gi-fra') + ' (' + (d.fz || 'std') + ' ' + (d.p == null ? '?' : d.p + '%') + ')' + (r ? '' : ' ?');
   }
   if (/fightslip/.test(inf.cls) && await E(() => !!document.querySelector('#slip .choice[data-c]:not([disabled])'))) {
     const d = await E(() => { const t = document.querySelector('#slip .body').innerText; const m = t.match(/SJANSE FOR Å VINNE\s*(\d+)\s*%/i) || t.match(/(\d{1,3})\s*%\s*sjanse/i); const sl = t.match(/Dere\s*(\d+)\s*mot\s*De\s*(\d+)/i) || t.match(/DIN STYRKE\s*(\d+)\s*DERES\s*(\d+)/i); return { p: m ? +m[1] / 100 : null, mine: sl ? +sl[1] : null, opp: sl ? +sl[2] : null } });

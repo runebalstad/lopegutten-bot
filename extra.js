@@ -209,16 +209,24 @@ async function openDist(id) {
 }
 async function atkDist(id) {
   if (!(await openDist(id))) return 'noopen';
-  const clicked = await X(() => { const b = document.querySelector('#slip #dzAtk'); if (b && !b.disabled) { b.click(); return true } return false });
+  const clicked = await X(() => { const b = document.querySelector('#slip #dzAtk') || document.querySelector('#slip #dzTake'); if (b && !b.disabled) { b.click(); return b.id } return null });
   if (!clicked) { await closeAll(); return 'noatk' }
   await sleep(700);
+  if (clicked === 'dzTake') {
+    await primaryClose(4); await closeAll();
+    const won = await X(id => !!(S.dist && S.dist[id]), id);
+    if (won) ST.lastSpots = -99;
+    return 'take' + (won ? ':won' : ':no');
+  }
   const go = await X(() => {
-    for (const k of ['alt', 'vapen', 'torp', 'venner']) { const c = document.querySelector(`#slip .fzc[data-fz="${k}"]:not(.off)`); if (c) { c.click(); break } }
+    let fz = null;
+    // Bruk alltid helikopteret når det er klart (1 gang i måneden), ellers alltid send alt
+    for (const k of ['heli', 'alt', 'vapen', 'torp', 'venner']) { const c = document.querySelector(`#slip .fzc[data-fz="${k}"]:not(.off):not([disabled])`); if (c) { c.click(); fz = k; break } }
     const dm = (document.querySelector('#slip .fa-dial b')?.textContent || '').match(/(\d{1,3})\s*%/);
     const p = dm ? +dm[1] : (+(document.querySelector('#slip .skmeter')?.dataset?.p || 0));
-    if (p < 50) { document.querySelector('#slip .fzx, #slip #skL')?.click(); return 'low:' + p } // «det kan gå begge veier» godtas, ren håp gjør ikke
+    if (fz !== 'heli' && p < 50) { document.querySelector('#slip .fzx, #slip #skL')?.click(); return 'low:' + p }
     const r = document.querySelector('#slip #skR');
-    if (r && !r.disabled) { r.click(); return 'fight:' + p }
+    if (r && !r.disabled) { r.click(); return 'fight:' + (fz || 'std') + ':' + p }
     return 'noskR';
   });
   if (go.startsWith('fight:')) {
@@ -319,9 +327,9 @@ async function villaStep(s) {
       return { kjopt: kjopt.length, igjen: mangler.length - kjopt.length, verdi: VL_ALL.filter(x => V.own[x.id]).reduce((c, x) => c + x.p, 0) };
     } catch (e) { return { err: String(e).slice(0, 60) } }
   });
-  if (!r || r.err) { if (r && r.err) say('EX VILLA feil ' + r.err); return null }
-  if (r.kjopt) say(`EX VILLA kjøpte ${r.kjopt} · mangler ${r.igjen} · villa-verdi ${r.verdi}`);
-  else if (!r.igjen && !ST.villaFull) { ST.villaFull = 1; say('EX VILLA er FULLT opp — alle ' + 'itemer på plass ✓') }
+  if (!r || r.err) { if (r && r.err) log('VILLA feil ' + r.err); return null }
+  if (r.kjopt) log(`VILLA kjøpte ${r.kjopt} · mangler ${r.igjen} · villa-verdi ${r.verdi}`);
+  else if (!r.igjen && !ST.villaFull) { ST.villaFull = 1; log('VILLA er FULLT opp — alle itemer på plass ✓') }
   return r.kjopt ? 'villa' : null;
 }
 
@@ -362,30 +370,48 @@ async function leverStep(s) {
   return r.moved > 0 ? `lever +${Math.round(r.moved / 1e6)}M til selgerne` : null;
 }
 
-// ---- gang til 2000 makt (10 per slagkraft) og alle seks bydeler (500 hver), som Gudfar.
-//      Én fullstyrke-runde per måned (bydel-nedkjøling er 30 dager i spillet): kjøp gear/helikopter
-//      først, så angrip de rival-eldte bydelene med ALT (helikopter + våpen + torp + venner).
+// ---- Muskler alltid fullt (95 % Beskyttelse, 28/28 med Rømlingen) + alltid 6 av 6 bydeler i Oslo
+//      (NB: personlige bydeler, IKKE «Kampen om Oslo» gjengjobb). Angrip enhver ueid bydel når vi er sterkest
+//      (med helikopteret klart er vi alltid sterkest). ----
 async function gangStep(s) {
-  if (s.rank < 5 || s.day - (ST.lastGang ?? -99) < 30) return null;
-  ST.lastGang = s.day;
-  const g = await X(() => ({
-    slag: slag(), m: S.money,
-    free: DISTRICTS.filter(d => !(S.dist || {})[d.id] && (typeof canAttack !== 'function' || (canAttack(d.id) && !atkCooling(d.id))) && (typeof winP !== 'function' || winP(slag(), rivalStr(d.id) || 20) >= 0.5)).map(d => d.id),
-  }));
+  if (s.rank < 3 || ST.lastGang === s.day) return null;
+  const g = await X(() => {
+    const buyableMax = (typeof FRIEND !== 'undefined' ? FRIEND.max : 10) + (typeof TORPEDO !== 'undefined' ? TORPEDO.max : 2)
+      + (typeof TRYG !== 'undefined' ? TRYG.max : 10) + (typeof ROID !== 'undefined' ? ROID.max : 4)
+      + (S.rankIdx >= 3 ? (typeof LEGION !== 'undefined' ? LEGION.max : 1) : 0) + (S.mhCrew ? 1 : 0);
+    const ppl = typeof people === 'function' ? people() : 0;
+    const prot = typeof protection === 'function' ? protection() : 0;
+    const heliReady = !!(S.heli && (S.heliUse == null || S.day - S.heliUse >= 30) && S.money >= (typeof FZ_HELI_COST !== 'undefined' ? FZ_HELI_COST : 500000));
+    const away = (typeof bgHere === 'function' && bgHere()) || (typeof nordHere === 'function' && nordHere()) || (typeof stvHere === 'function' && stvHere()) || (typeof ktsHere === 'function' && ktsHere());
+    const free = (S.rankIdx >= 4 && !away) ? DISTRICTS.filter(d => {
+      if ((S.dist || {})[d.id]) return false;
+      if (typeof canAttack === 'function' && (!canAttack(d.id) || atkCooling(d.id))) return false;
+      if (heliReady) return true; // med helikopteret er vi alltid sterkest
+      return typeof winP !== 'function' || winP(slag(), rivalStr(d.id) || 20) >= 0.5;
+    }).map(d => d.id) : [];
+    return { ppl, buyableMax, prot, m: S.money, free, heliReady };
+  });
   const out = [];
-  if (g.slag < 200 && g.m > 3e6) {
+  if (!globalThis.NOPROT && (g.ppl < g.buyableMax || g.prot < 95) && g.m > 500000) {
+    ST.lastGang = s.day;
     await closeAll(); await X(() => document.querySelector('#aProt')?.click()); await sleep(900);
-    for (const sel of ['[data-cfill="f"]', '[data-cfill="t"]', '[data-cfill="g"]', '[data-cfill="r"]', '[data-cfill="s"]', '[data-hire="l"]']) {
-      out.push(await hqBuy(sel));
+    for (const sel of ['[data-hire="l"]', '[data-cfill="t"]', '[data-cfill="r"]', '[data-cfill="f"]', '[data-cfill="g"]']) {
+      const res = await hqBuy(sel);
+      if (res.endsWith(':ok')) out.push(res);
       if (!(await X(() => !!document.querySelector('#slip [data-tab="k"]')))) { await closeAll(); await X(() => document.querySelector('#aProt')?.click()); await sleep(900) }
     }
-    await X(() => document.querySelector('#slip [data-tab="v"]')?.click()); await sleep(700);
-    out.push('w:' + await X(() => { const b = [...document.querySelectorAll('#slip [data-wfill="tg"]')].filter(b => !b.disabled).pop(); if (b) { b.click(); return b.dataset.n } return 0 }));
-    await sleep(900); await closeAll();
+    await closeAll();
+    ST.weaponDay = -9; // tving ny våpen-sjekk med en gang så alle nye folk blir bevæpnet til 28/28
   }
-  for (const id of g.free.slice(0, 2)) if ((await X(() => S.money)) > 5e6) out.push(id + ':' + await atkDist(id));
+  if (g.free.length && g.m > 500000) {
+    ST.lastGang = s.day;
+    for (const id of g.free.slice(0, 3)) {
+      if ((await X(() => S.money)) < 500000) break;
+      out.push(id + ':' + await atkDist(id));
+    }
+  }
   if (!out.length) return null;
-  const a = await X(() => ({ slag: slag(), dist: Object.keys(S.dist || {}).length, makt: makt() }));
+  const a = await X(() => ({ ppl: people(), weap: weaponCount(), prot: Math.round(protection()), dist: Object.keys(S.dist || {}).length }));
   log('gang ' + out.join(',') + ' -> ' + JSON.stringify(a));
   return 'gang-push';
 }
@@ -503,54 +529,246 @@ async function skapDialog(inf) {
 // Gudfar-grener gir 25 % av formuen (maks 150 000), Imperiet-grener 35 % (maks 250 000), Mastermind 5 % (maks 20 000)
 // og −10 søkelys, lavere rang bare −4 til −8 søkelys. Ring når utbetalingen er på maks, eller når vi er blakke
 // (i stedet for Lånehaien), og de andre når søkelyset er høyt.
-// ---- Bydel-taker (★4): ta manglende bydeler i gata, bare ved god sjanse ----
-async function distTakeStep(s) {
-  if (s.rank < 5) return null;
-  if ((ST.distDay ?? -9) === s.day) return null;
-  const n = await X(() => (S && S.dist) ? Object.keys(S.dist).length : 0);
-  if (n >= 6) return null;
-  ST.distDay = s.day;
-  await openRoom('gata', 'street');
-  const r = await X(() => { const s = document.querySelector('#slip'); if (!s) return null;
-    const btns = [...s.querySelectorAll('[data-take]')].filter(b => b.offsetParent && !b.disabled);
-    if (!btns.length) return 'ingen-ta';
-    const odds = (() => { const m = s.querySelector('.skmeter'); if (m) return +(m.dataset.p || 0); const o = s.querySelector('.odds'); return o ? +((o.innerText || '').match(/(\d+)\s*%/)?.[1] || 0) : 55 })();
-    if (odds < 55) return 'lav(' + odds + '%)';
-    btns[0].click(); return 'tar ' + (btns[0].dataset.take || '?') + ' @' + odds + '%';
+// ---- GUDFAR-FORDELER: legg alltid alle ledige poeng på etterspørsel (+3 % per poeng, maks 10) ----
+async function gflStep(s) {
+  if (s.rank < 5 || ST.gflDay === s.day) return null;
+  const st = await X(() => {
+    if (typeof gflP !== 'function' || typeof gflFree !== 'function' || typeof gflDialog !== 'function') return null;
+    const p = gflP(), free = gflFree(p), cap = typeof GFL_CAP !== 'undefined' ? GFL_CAP : 10;
+    const dem = (p && p.pts && (p.pts.dem | 0)) || 0;
+    return free > 0 && dem < cap ? { free, dem, cap, lv: p.lv } : null;
   });
-  // kamp-modalen etter take: velg torpedoer og sveip (ellers looper «Du og musklene»)
-  for (let i = 0; i < 10; i++) {
-    const fh = await X(() => { const s = document.querySelector('#slip'); if (!s) return null;
-      const t = s.querySelector('.fzc[data-fz="torp"]'); if (t && !t.classList.contains('on')) { t.click(); return 'torp' }
-      const tr = s.querySelector('.swp .swtrack') || s.querySelector('.swp');
-      if (tr && s.querySelector('.fzc.on')) { tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return 'sveip' }
-      const nxt = s.querySelector('#fNext'); if (nxt && !nxt.disabled) { nxt.click(); return 'ferdig' }
-      return null });
-    if (!fh) break; await sleep(1400);
-  }
+  if (!st) return null;
+  ST.gflDay = s.day;
   await closeAll();
-  if (r && r !== 'ingen-ta') { log('bydel: ' + r); return 'dist ' + r }
+  await X(() => { setTimeout(() => gflDialog(), 10) }); await sleep(900);
+  const added = await X(async () => {
+    const w = ms => new Promise(r => setTimeout(r, ms));
+    let n = 0;
+    for (let k = 0; k < 10; k++) {
+      const b = document.querySelector('#slip [data-pt="dem"]:not([disabled])');
+      if (!b) break;
+      b.click(); n++; await w(200);
+    }
+    return n;
+  });
+  await closeAll();
+  if (added) { log(`gudfar-fordeler: +${added} på etterspørsel (★${st.lv})`); return 'gfl-dem +' + added }
   return null;
 }
-// ---- Våpen-oppgradering: beste våpen til alle (AG-3/Jonny Gønn), selger billige ----
+
+// ---- Tjenester (FAV_P): bruk opptjente kort når det trengs ----
+// - En enke fra Grünerløkka (widow): når søkelys >= 45 (−25 søkelys)
+// - Bakermester Bøe fra Tøyen (baker): når Haukli er på sporet eller Lire følger etter
+// - En kioskeier på Grønland (kiosk): når Svensken er i byen (press −15)
+// - Stortingsrepresentanten (pol): når saken/mappen pågår (−15 sider)
+// - Treneren for et lag i 2. divisjon (coach): før reise når vi ikke allerede har fri passering gjennom tollen
+async function favorUseStep(s) {
+  if (s.rank < 5 || ST.favDay === s.day) return null;
+  const pickId = await X(() => {
+    if (typeof favOwed !== 'function' || typeof FAV_P === 'undefined' || !S) return null;
+    const owed = favOwed();
+    if (!owed.length) return null;
+    const has = id => owed.some(f => f.id === id) && FAV_P[id] && FAV_P[id].ok();
+    if (has('baker')) return 'baker'; // Haukli på sporet eller Lire følger etter
+    if (has('widow') && (S.heat || 0) >= 45) return 'widow'; // søkelys nærmer seg farefullt høyt
+    if (has('kiosk') && S.swe && S.swe.on && !S.swe.done && (S.swe.p || 0) > 0) return 'kiosk'; // Svensken i byen
+    if (has('pol') && S.case && S.case.on && !S.case.done && (S.case.pg || 0) > 0) return 'pol'; // sak/mappe aktiv
+    if (has('coach') && !(S.freePass > 0) && S.money > 1e6) return 'coach'; // fri passering neste reise
+    return null;
+  });
+  if (!pickId) return null;
+  ST.favDay = s.day;
+  await closeAll();
+  await X(() => { setTimeout(() => familyDialog(), 10) }); await sleep(1200);
+  const clicked = await X(id => { const b = document.querySelector(`#slip [data-fav="${id}"]:not([disabled])`); if (b) { b.click(); return true } return false }, pickId);
+  if (!clicked) { await closeAll(); return null }
+  await sleep(900);
+  await X(() => {
+    const p = document.querySelector('#slip [data-ch="pay"]:not([disabled])') || document.querySelector('#slip [data-ch="thank"]:not([disabled])');
+    if (p) p.click();
+    const ok = document.querySelector('#slip footer button.primary:not([disabled])');
+    if (ok) ok.click();
+  });
+  await sleep(1000); await primaryClose(4); await closeAll();
+  log('tjeneste brukt: ' + pickId);
+  return 'fav-use ' + pickId;
+}
+
+// ---- Spania (Kapittel 2 · ★6) + Boris' ubåt ----
+async function spaniaStep(s) {
+  if (s.rank < 5 || ST.spDay === s.day) return null;
+  const st = await X(() => {
+    if (typeof spElig !== 'function' || !spElig() || !S) return null;
+    const away = (typeof bgHere === 'function' && bgHere()) || (typeof nordHere === 'function' && nordHere()) || (typeof stvHere === 'function' && stvHere()) || (typeof ktsHere === 'function' && ktsHere());
+    const block = !!(S.rn && (S.rn.cur || S.rn.offer)) || (!S.imp && typeof dayOf === 'function' && S.day >= dayOf(1999, 12, 1));
+    const P = S.sp || {};
+    return { away, block, st: P.st | 0, open: !!P.open, loads: P.loads | 0, done: !!P.done, subOff: !!P.subOff, sub: !!P.sub, spr: (S.inv && S.inv.spr) | 0, money: S.money };
+  });
+  if (!st || st.away || st.block) return null;
+  // 1) Kjøp Boris' ubåt i Hovedkvarteret → Folk → Utstyr når tilgjengelig (150 mill)
+  if (st.subOff && !st.sub && st.money >= 160e6) {
+    ST.spDay = s.day;
+    const r = await hqClick('[data-spsub="1"]');
+    const own = await X(() => !!(S.sp && S.sp.sub));
+    log(`spania: Boris' ubåt ${r} own=${own}`);
+    return own ? 'sp-sub-bought' : null;
+  }
+  // 2) Åpne Spania (st 0→4: møt Sol-Bent, gi 2 000 l sprit, kjøp leilighet 25M), deretter 1 last for ubåt + 3 laster (Kapittel 2)
+  if (st.st === 2 && st.spr < 2000) {
+    STATE.spNeedSpr = true; // bot.js kjøper sprit i Polen før vi reiser til Spania
+    return null;
+  }
+  const wantTrip = st.st <= 1
+    || (st.st === 2 && st.spr >= 2000)
+    || (st.st === 3 && st.money >= 30e6)
+    || (st.st >= 4 && !st.subOff && st.money >= 30e6)
+    || (st.st >= 4 && st.sub && !st.done && st.money >= 60e6);
+  if (!wantTrip) return null;
+  ST.spDay = s.day;
+  await closeAll();
+  const ok = await X(() => {
+    if (typeof spGo === 'function') { setTimeout(() => spGo(), 10); return true }
+    return false;
+  });
+  if (ok) { log(`spania: reiser til Fuengirola (st=${st.st}, loads=${st.loads}, sub=${st.sub})`); await sleep(1200); return 'sp-go' }
+  return null;
+}
+
+async function spDialog(inf) {
+  // Kjøp hasj i Spania (#hbR slider + #hbOk): velg maks kg som passer Boris' ubåt (400 kg) eller tilgjengelig båt
+  if (await X(() => !!document.querySelector('#slip #hbR'))) {
+    const r = await X(() => {
+      const inp = document.querySelector('#slip #hbR');
+      const ok = document.querySelector('#slip #hbOk');
+      if (!inp) return null;
+      const P = (S && S.sp) || {};
+      const cap = P.sub ? 400 : 150; // bruk ubåten (400 kg) når eid, ellers fiskeskøyta (150 kg)
+      const val = Math.min(+inp.max || 0, cap);
+      if (val > 0) {
+        inp.value = String(val);
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        if (ok && !ok.disabled) { ok.click(); return 'kg:' + val }
+      }
+      const home = [...document.querySelectorAll('#slip footer button')].find(b => !b.disabled);
+      if (home) { home.click(); return 'home' }
+      return null;
+    });
+    if (r) { log('spania kjøp ' + r); return 'sp-buy ' + r }
+  }
+  // Velg båt (.spboat): prioriter alltid Boris' ubåt (ubat), ellers fisk/skip/speed
+  if (await X(() => !!document.querySelector('#slip .spboat'))) {
+    const r = await X(() => {
+      for (const b of ['ubat', 'fisk', 'skip', 'speed']) {
+        const el = document.querySelector(`#slip .spboat[data-b="${b}"]:not([disabled]):not(.lk)`);
+        if (el) { el.click(); break }
+      }
+      const go = document.querySelector('#slip #spSail:not([disabled])');
+      if (go) { go.click(); return document.querySelector('#slip .spboat.sel')?.dataset?.b || 'sail' }
+      return null;
+    });
+    if (r) { log('spania båt ' + r); return 'sp-boat ' + r }
+  }
+  // Havne-Harald (spGross): selg alt til Harald (rask fortjeneste, teller på ★-nivå og 605)
+  if (await X(() => !!document.querySelector('#slip #spGr'))) {
+    const r = await X(() => {
+      const inp = document.querySelector('#slip #spGr');
+      const go = document.querySelector('#slip #spGo2');
+      if (inp && +inp.max > 0) {
+        inp.value = inp.max;
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        if (go && !go.disabled) { go.click(); return 'harald:' + inp.max + 'kg' }
+      }
+      const keep = document.querySelector('#slip footer button:not([disabled])');
+      if (keep) { keep.click(); return 'keep' }
+      return null;
+    });
+    if (r) { log('spania Harald ' + r); return 'sp-gross ' + r }
+  }
+  // Intro/Sol-Bent/Leilighet/Postkort: klikk primary («Gi spriten», «Kjøp leiligheten», «Sí, señor», «Neste»)
+  const en = inf.btns.filter(b => !b.dis);
+  const p = en.find(b => b.primary) || en[en.length - 1];
+  if (p) { await clickIdx(p.i); return 'sp ' + p.t.slice(0, 28) }
+  return null;
+}
+
+// ---- Tveita-Gutta pengetransporter (★3-krav: alle 4 pengetransportene, fallback når ach2.js ikke er lastet) ----
+async function rnFallbackStep(s) {
+  if (globalThis.ACH2) return null; // ach2.js eier ranene når den er lastet
+  if (ST.rnDay === s.day) return null;
+  const has = await X(() => !!(S && S.rn && S.rn.cur && document.querySelector('#rnBox')));
+  if (!has) return null;
+  ST.rnDay = s.day;
+  await X(() => document.querySelector('#rnBox')?.click()); await sleep(700);
+  return 'rn-open';
+}
+async function rnFallbackDialog(inf) {
+  if (globalThis.ACH2) return null;
+  const jb = inf.btns.find(b => !b.dis && /Jeg er med|Bli med|MED PÅ|Spill av|Åpne mappa/i.test(b.t));
+  if (jb) { await clickIdx(jb.i); log('tveita: ' + jb.t); return 'rn-join' }
+  const r = await X(() => {
+    const s = document.querySelector('#slip'); if (!s) return null;
+    const pl = s.querySelector('.rnplan[data-rp="stille"]:not([disabled])') || s.querySelector('.rnplan[data-rp="rask"]:not([disabled])');
+    if (pl) { pl.click(); return 'plan' }
+    const opt = [...s.querySelectorAll('.rnopt[data-ro]')].find(b => !b.disabled && !b.classList.contains('off') && !/Press|Stjel|Reis og kjøp|Travel and buy/i.test(b.innerText));
+    if (opt) { opt.click(); return 'opt' }
+    const tsk = [...s.querySelectorAll('.rntask button[data-rt]')].find(b => !b.disabled && !['vest', 'kr'].includes(b.dataset.rt));
+    if (tsk) { tsk.click(); return 'task:' + tsk.dataset.rt }
+    return null;
+  });
+  if (r) return 'rn-' + r;
+  const c = inf.btns.find(b => !b.dis && /Vent \(anbefalt\)|^Vent$|Videre|Neste|^Lukk|^Close/i.test(b.t));
+  if (c) { await clickIdx(c.i); return 'rn ' + c.t }
+  return null;
+}
+
+// ---- Bydel-taker (★4): bruk atkDist (helikopter først, ellers alt) på manglende bydeler ----
+async function distTakeStep(s) {
+  if (s.rank < 4 || (ST.distDay ?? -9) === s.day) return null;
+  const todo = await X(() => {
+    if (!S || !S.dist || typeof DISTRICTS === 'undefined') return [];
+    const away = (typeof bgHere === 'function' && bgHere()) || (typeof nordHere === 'function' && nordHere()) || (typeof stvHere === 'function' && stvHere()) || (typeof ktsHere === 'function' && ktsHere());
+    if (away) return [];
+    const heliReady = !!(S.heli && (S.heliUse == null || S.day - S.heliUse >= 30) && S.money >= (typeof FZ_HELI_COST !== 'undefined' ? FZ_HELI_COST : 500000));
+    return DISTRICTS.filter(d => !S.dist[d.id] && (typeof canAttack !== 'function' || (canAttack(d.id) && !atkCooling(d.id))) && (heliReady || typeof winP !== 'function' || winP(slag(), rivalStr(d.id) || 20) >= 0.5)).map(d => d.id);
+  });
+  if (!todo.length || s.money < 200000) return null;
+  ST.distDay = s.day;
+  const res = await atkDist(todo[0]);
+  log('bydel ' + todo[0] + ': ' + res);
+  return 'dist ' + todo[0] + ':' + res;
+}
+// ---- Våpen-oppgradering: alltid 28/28 bevæpnet med beste våpen (Jonny Gønn / AG-3), selger billige ----
 async function weaponStep(s) {
-  if (s.rank < 4) return null;
+  if (s.rank < 3) return null;
   if ((ST.weaponDay ?? -9) === s.day) return null; // maks ett våpen-forsøk per spilldag (ingen loop)
-  const need = await X(() => { const p = (typeof people === 'function') ? people() : 28; const w = S.weapons || {}; return { p, ak: (w.ak|0), tg: (w.tg|0), cheap: ((w.kp|0)+(w.mag|0)+(w.sg1|0)+(w.sg2|0)) } });
-  if (need.ak + need.tg >= need.p && !need.cheap) return null;
+  const need = await X(() => { const p = (typeof people === 'function') ? people() : 28; const w = S.weapons || {}; const wc = typeof weaponCount === 'function' ? weaponCount() : 0; return { p, wc, ak: (w.ak|0), tg: (w.tg|0), cheap: ((w.kp|0)+(w.mag|0)+(w.sg1|0)+(w.sg2|0)) } });
+  if (need.wc >= need.p && need.ak + need.tg >= need.p && !need.cheap) return null;
   await closeAll(); await X(() => { const b = document.querySelector('#aProt'); if (b) b.click() }); await sleep(1000);
   await X(() => { const t = document.querySelector('#slip [data-tab="v"]'); if (t) t.click() }); await sleep(800);
-  for (const id of ['kp','mag','sg1','sg2']) { await X(id => { const b = document.querySelector(`#slip [data-wsell="${id}"]`); if (b && !b.disabled) b.click() }, id); await sleep(350) }
+  for (const id of ['kp','mag','sg1','sg2']) {
+    await X(id => {
+      const ws = document.querySelector(`#slip [data-wsell="${id}"]`);
+      const d = ws && ws.closest('.wmore')?.querySelector('.wdots');
+      if (d) d.click();
+      if (ws && !ws.disabled) ws.click();
+    }, id);
+    await sleep(300);
+  }
   ST.weaponDay = s.day;
   for (let i = 0; i < 40; i++) {
-    const w = await X(() => ({ p: (typeof people === 'function') ? people() : 28, ak: ((S.weapons?.ak)|0), tg: ((S.weapons?.tg)|0), m: Math.round(S.money) }));
-    if (w.ak + w.tg >= w.p) break;
-    const b = await X(() => { const t = document.querySelector('#slip [data-wbuy="tg"]'); if (t && !t.disabled && S.money >= 250000) { t.click(); return 'tg' } const a = document.querySelector('#slip [data-wbuy="ak"]'); if (a && !a.disabled && S.money >= 80000) { a.click(); return 'ak' } return 'disabled' });
+    const w = await X(() => ({ p: (typeof people === 'function') ? people() : 28, wc: typeof weaponCount === 'function' ? weaponCount() : 0, ak: ((S.weapons?.ak)|0), tg: ((S.weapons?.tg)|0), m: Math.round(S.money) }));
+    if (w.wc >= w.p && w.ak + w.tg >= w.p) break;
+    const b = await X(() => {
+      const t = document.querySelector('#slip [data-wbuy="tg"]'); if (t && !t.disabled && S.money >= 250000) { t.click(); return 'tg' }
+      const a = document.querySelector('#slip [data-wbuy="ak"]'); if (a && !a.disabled && S.money >= 80000) { a.click(); return 'ak' }
+      return 'disabled';
+    });
     if (b === 'disabled') { log('våpen: kjøpeknappene er stengt (kap/pris) — nytt forsøk neste spilldag'); break }
-    if (!b) break; await sleep(450);
+    if (!b) break; await sleep(400);
   }
   await closeAll();
-  const fin = await X(() => S.weapons ? { ak: (S.weapons.ak|0), tg: (S.weapons.tg|0) } : null);
+  const fin = await X(() => ({ wc: typeof weaponCount === 'function' ? weaponCount() : 0, ppl: typeof people === 'function' ? people() : 0, ak: (S.weapons?.ak|0), tg: (S.weapons?.tg|0) }));
   log('våpen oppgradert: ' + JSON.stringify(fin));
   return 'weapons';
 }
@@ -579,6 +797,8 @@ async function callStep(s) {
 const _h = globalThis.handle;
 globalThis.handle = async inf => {
   if (/bxslip/.test(inf.cls)) { const r = await skapDialog(inf); if (r) return r }
+  if (/spslip/.test(inf.cls)) { const r = await spDialog(inf); if (r) return r }
+  if (/rnslip/.test(inf.cls)) { const r = await rnFallbackDialog(inf); if (r) return r }
   // «Hvilken gudfar blir du?» (ved Pusher, gjelder resten av spillet). Penger: +5 % salgspris og 5 % billigere innkjøp ute.
   if (/olchslip/.test(inf.cls)) {
     const r = await X(k => { const b = document.querySelector(`#slip .olch[data-k="${k}"]`) || document.querySelector('#slip .olch'); if (!b) return null; b.click(); return b.dataset.k }, CFG.olPath || 'money');
@@ -592,12 +812,28 @@ globalThis.handle = async inf => {
   return _h(inf);
 };
 
+// Styr handelsturer til Colombia/Thailand ved Familiens bestilling (Flodhesten Pedro m.m.), Flodhest-kjøp (1/år), eller Polen for Spania-sprit
+const _routeE = globalThis.route;
+globalThis.route = (gi) => {
+  if (STATE.spNeedSpr) return 'pl';
+  if (STATE.fbDest) return STATE.fbDest;
+  if (STATE.hipGo) return 'co';
+  return _routeE(gi);
+};
+
 const _ma = globalThis.mainAction;
 globalThis.mainAction = async () => {
-  const s = await X(() => S ? { day: S.day, date: dayDate(S.day).toISOString().slice(0, 10), rank: S.rankIdx, money: S.money, vif: !!(S.vif && S.vif.own), hasBet: !!(S.ulk && S.ulk.bet), imp: !!S.imp, wk: !!S.wk } : null);
+  const s = await X(() => {
+    if (!S) return null;
+    const fb = (S.fb && S.fb.cur && typeof FB_O !== 'undefined') ? FB_O[S.fb.cur.id] : null;
+    const hipReady = !!(typeof vgHas === 'function' && vgHas('villa') && typeof hipYr === 'function' && S.ct && S.ct.hipY !== hipYr() && (S.ct.hipN | 0) < 10 && !S.ct.hipPend && S.money > 5e6 && S.rankIdx >= 5);
+    return { day: S.day, date: dayDate(S.day).toISOString().slice(0, 10), rank: S.rankIdx, money: S.money, vif: !!(S.vif && S.vif.own), hasBet: !!(S.ulk && S.ulk.bet), imp: !!S.imp, wk: !!S.wk, fbDest: fb ? fb.c : null, hipReady };
+  });
   if (s && !s.wk) {
+    STATE.fbDest = s.fbDest;
+    STATE.hipGo = s.hipReady;
     try {
-      const r = (await weaponStep(s)) || (await heliStep(s)) || (await distTakeStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await villaStep(s)) || (await leverStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
+      const r = (await gflStep(s)) || (await favorUseStep(s)) || (await rnFallbackStep(s)) || (await gangStep(s)) || (await weaponStep(s)) || (await heliStep(s)) || (await distTakeStep(s)) || (await spaniaStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await spotsStep(s)) || (await villaStep(s)) || (await leverStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
       if (r) return r;
     } catch (e) { log('ERR ' + String(e).slice(0, 120)); try { await closeAll() } catch (_) {} }
   }

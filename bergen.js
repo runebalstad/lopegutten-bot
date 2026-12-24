@@ -1,11 +1,98 @@
-// Bergen mode: after Gudfar, before 2000. Stock up on sprit/ecstasy/tobacco, ship to Bergen every week,
-// do Sjø-Svein's jobs, buy Hansa-Henrik out at the showdown.
+// Bergen: ta hele Bergen inkl. Bryggen («Bergen er din», også ★2-krav).
+// Støtter Bergen v2 (bydeler + fly + helikopter/alt) både før år 2000 og i Imperiet,
+// med fallback til v1 (Bergensbanen + oppgjør) hvis spillet ikke har bgHere.
 const E = (fn, arg) => tab.evaluate(fn, arg);
-globalThis.bgInfo = () => tab.evaluate(() => { if (!S || !S.bg || !S.bg.on) return null; const b = S.bg, M = b.m || {};
-  const ms = k => M[k] ? { st: M[k].st, n: M[k].n | 0, dl: M[k].dl } : null;
-  return { ctl: Math.round(b.ctl * 10) / 10, taken: !!b.taken, ships: b.ships.length, sentWk: b.sentWk, wk: Math.floor(S.day / 7), oInv: !!b.ev.oInv, retry: b.retry || 0, day: S.day,
-    f: ms('f'), b: ms('b'), n: ms('n'), r: ms('r'), inv: { spr: S.inv.spr | 0, ecs: S.inv.ecs | 0, tob: S.inv.tob | 0, kok: S.inv.kok | 0 }, money: S.money } });
+const BG2_ORDER = ['nyg', 'aas', 'fis', 'san', 'nor', 'bry'];
 globalThis.BGLOG = [];
+
+globalThis.bgInfo = () => E(() => {
+  if (!S || !S.bg || !S.bg.on) return null;
+  const b = S.bg, M = b.m || {};
+  const v2 = typeof bgHere === 'function';
+  if (v2) {
+    const d = b.d || {};
+    const rnBlock = !!(S.rn && (S.rn.cur || S.rn.offer));
+    const y2kBlock = !S.imp && typeof dayOf === 'function' && S.day >= dayOf(1999, 12, 1);
+    const cool = Math.max(0, ...Object.values(b.cool || {}).map(v => (v | 0) - S.day));
+    const rolig = Math.max(0, (b.next | 0) - S.day);
+    return {
+      v2: true, here: !!bgHere(), taken: !!b.taken, day: S.day, money: S.money, rank: S.rankIdx,
+      heli: !!S.heli, prot: typeof protection === 'function' ? protection() : 0,
+      rolig, cool, fIdag: b.fDay === S.day, hasDef: !!(b.cnt),
+      eide: Object.keys(d).filter(k => d[k] && !d[k].old),
+      away: (typeof nordHere === 'function' && nordHere()) || (typeof stvHere === 'function' && stvHere()) || (typeof ktsHere === 'function' && ktsHere()),
+      block: rnBlock || y2kBlock,
+    };
+  }
+  const ms = k => M[k] ? { st: M[k].st, n: M[k].n | 0, dl: M[k].dl } : null;
+  return {
+    v2: false, ctl: Math.round(b.ctl * 10) / 10, taken: !!b.taken, ships: (b.ships || []).length,
+    sentWk: b.sentWk, wk: Math.floor(S.day / 7), oInv: !!(b.ev && b.ev.oInv), retry: b.retry || 0, day: S.day,
+    f: ms('f'), b: ms('b'), n: ms('n'), r: ms('r'),
+    inv: { spr: S.inv.spr | 0, ecs: S.inv.ecs | 0, tob: S.inv.tob | 0, kok: S.inv.kok | 0 }, money: S.money,
+  };
+});
+
+// ---- Bergen v2: ta alle 6 bydelene inkl. Bryggen, alltid fly ----
+async function bg2Dialog(inf) {
+  const bi = await bgInfo();
+  if (!bi || !bi.v2) return null;
+  // Reiserute Oslo → Bergen: alltid fly
+  if (await E(() => !!document.querySelector('#slip .bg2rt'))) {
+    const ok = await E(() => {
+      const b = document.querySelector('#slip .bg2rt[data-v="fly"]:not([disabled]):not(.off)') || document.querySelector('#slip .bg2rt:not([disabled]):not(.off)');
+      if (b) { b.click(); return b.dataset.v }
+      return null;
+    });
+    if (ok) { BGLOG.push('bg2 go ' + ok); return 'bg2-route ' + ok }
+  }
+  // Hjemreise-bekreftelse (BERGEN → OSLO)
+  if (/BERGEN\s*→\s*OSLO/i.test(inf.title + ' ' + inf.body) || inf.btns.some(b => /Blir litt til|Reis hjem/i.test(b.t))) {
+    const wantHome = bi.taken || bi.block || (!bi.hasDef && (bi.rolig > 2 || bi.cool > 2));
+    const b = inf.btns.find(x => !x.dis && (wantHome ? /Reis hjem/i.test(x.t) || x.primary : /Blir|Stay/i.test(x.t) || !x.primary)) || inf.btns.find(x => !x.dis);
+    if (b) { await clickIdx(b.i); return wantHome ? 'bg2-home-ok' : 'bg2-stay' }
+  }
+  // Bydelspanelet i Bergen
+  if (bi.here && await E(() => !!document.querySelector('#slip .bg2list'))) {
+    if (bi.taken || bi.block) {
+      await E(() => [...document.querySelectorAll('#slip footer button')].find(b => !b.disabled && /^Lukk|^Close/i.test(b.innerText.trim()))?.click());
+      return 'bg2-done-close';
+    }
+    const rows = await E(() => [...document.querySelectorAll('#slip button.bg2ta[data-f]')].filter(b => !b.disabled).map(b => ({ f: b.dataset.f, def: !!b.dataset.def })));
+    const def = rows.find(r => r.def);
+    if (def) {
+      await E(f => document.querySelector(`#slip button.bg2ta[data-f="${f}"]`)?.click(), def.f);
+      BGLOG.push('bg2 def ' + def.f); return 'bg2-def ' + def.f;
+    }
+    const open = rows.map(r => r.f);
+    const next = BG2_ORDER.find(x => open.includes(x));
+    if (next && bi.rolig <= 0 && !bi.fIdag) {
+      await E(f => document.querySelector(`#slip button.bg2ta[data-f="${f}"]`)?.click(), next);
+      BGLOG.push('bg2 atk ' + next); return 'bg2-atk ' + next;
+    }
+    // Kort pause (<= 2 dager): vent en dag; ellers lukk og dra hjem til Oslo til neste kamp er klar
+    if (bi.rolig <= 2 && bi.cool <= 2) {
+      const v = await E(() => { const b = [...document.querySelectorAll('#slip footer button, #slip .body button')].find(x => !x.disabled && /^VENT EN DAG|^WAIT A DAY/i.test(x.innerText.trim())); if (b) { b.click(); return true } return false });
+      if (v) return 'bg2-wait1';
+    }
+    await E(() => [...document.querySelectorAll('#slip footer button')].find(b => !b.disabled && /^Lukk|^Close/i.test(b.innerText.trim()))?.click());
+    return 'bg2-close-wait';
+  }
+  // Bergen-kortet mens vi er i Oslo → klikk «Reis til Bergen»
+  if (!bi.here && !bi.taken && !bi.block && inf.btns.some(b => /Reis til Bergen|Go there|Vestover/i.test(b.t) && !b.dis)) {
+    const b = inf.btns.find(x => !x.dis && /Reis til Bergen|Go there|Vestover/i.test(x.t));
+    if (b) { await clickIdx(b.i); return 'bg2-go-btn' }
+  }
+  return null;
+}
+
+const _hB = globalThis.handle;
+globalThis.handle = async (inf) => {
+  if (/bg2slip/.test(inf.cls || '')) { const r = await bg2Dialog(inf); if (r) return r }
+  return _hB(inf);
+};
+
+// ---- Bergen v1 (fallback for gammel spillmotor) ----
 const need = (bi) => {
   const q = { spr: 2500, ecs: 0, tob: 0 };
   if (!bi.b || bi.b.st === 'on') q.ecs = 1100 - (bi.b ? bi.b.n : 0);
@@ -23,7 +110,6 @@ async function bgSendUI(g, q, r) {
   return ok ? `sent ${q} ${g} via ${r}` : 'send-disabled';
 }
 globalThis.bergenAct = async (bi) => {
-  // showdown
   if (bi.oInv && !bi.taken && !(bi.retry > bi.day)) {
     if (!(await bgOpen())) return null;
     await E(() => document.querySelector('#bgOppg')?.click()); await wait(1200);
@@ -44,18 +130,51 @@ globalThis.bergenAct = async (bi) => {
   }
   return null;
 };
-// stock check + override of rank-5 coasting
+
 const _mainB = globalThis.mainAction;
 globalThis.mainAction = async () => {
   const gi = await gameInfo();
-  const bi = gi.rank >= 5 && (!gi.imp || globalThis.BG_IMP) ? await bgInfo() : null;
-  if (bi && !bi.taken) {
+  const bi = gi.rank >= 4 ? await bgInfo() : null;
+  if (bi && bi.v2) {
+    if (bi.here) {
+      await closeAll();
+      if (bi.taken || bi.block || (!bi.hasDef && (bi.rolig > 2 || bi.cool > 2))) {
+        await E(() => document.querySelector('#layLowBtn')?.click()); await wait(700);
+        return 'bg2-home-ask';
+      }
+      if (await E(() => { const b = document.querySelector('#bg2Here'); if (b) { b.click(); return true } return false })) {
+        await wait(800); return 'bg2-open';
+      }
+      return _mainB();
+    }
+    // I Oslo: fly til Bergen når det er kampklar bydel (eller motangrep) og vi er klare (Gudfar m/ helikopter eller sterk beskyttelse)
+    if (!bi.taken && !bi.away && !bi.block && (bi.hasDef || (bi.rolig <= 0 && bi.cool <= 0 && !bi.fIdag))) {
+      const strong = (bi.rank >= 5 && (bi.heli || bi.prot >= 85)) || (bi.prot >= 90 && bi.money > 3e6);
+      if (strong && bi.money >= 50000 && STATE.bgGoDay !== bi.day) {
+        STATE.bgGoDay = bi.day;
+        await closeAll();
+        const opened = await E(() => {
+          if (typeof bg2Go === 'function') { setTimeout(() => bg2Go(), 10); return true }
+          const c = document.querySelector('#bgCard'); if (c) { c.click(); return true }
+          return false;
+        });
+        if (opened) {
+          await wait(900);
+          await E(() => document.querySelector('#slip .bg2rt[data-v="fly"]:not([disabled]):not(.off)')?.click());
+          await wait(900);
+          BGLOG.push('bg2 fly dag ' + bi.day);
+          return 'bg2-fly';
+        }
+      }
+    }
+    return _mainB();
+  }
+  // v1 fallback
+  if (bi && !bi.v2 && gi.rank >= 5 && (!gi.imp || globalThis.BG_IMP) && !bi.taken) {
     const a = await bergenAct(bi); if (a) return a;
     const nd = need(bi);
     const short = (bi.inv.spr < 2000 && 'spr') || (nd.ecs > 0 && bi.inv.ecs < nd.ecs && 'ecs') || (nd.tob > 0 && bi.inv.tob < nd.tob && 'tob');
     if (short) { STATE.bgTrip = short === 'ecs' ? 'nl' : 'pl'; await E(() => document.querySelector('#aBuy').click()); return 'bg-trip ' + STATE.bgTrip + ' for ' + short; }
-    // wait a week (lay low) until next shipment
-    // waitDialog() åpner ingenting mens et annet panel står åpent (f.eks. K-Town-panelet fra ach2), så lukk først
     let ok = null;
     for (let k = 0; k < 2 && !ok; k++) {
       await closeAll();
@@ -68,10 +187,9 @@ globalThis.mainAction = async () => {
 };
 const _routeB = globalThis.route;
 globalThis.route = (gi) => (gi.rank >= 5 && (!gi.imp || globalThis.BG_IMP) && STATE.bgTrip) ? STATE.bgTrip : _routeB(gi);
-// buy dialog in Bergen mode: explicit stock targets
 globalThis.bgBuyOverride = async () => {
   const gi = await gameInfo(); if (!(gi.rank >= 5 && (!gi.imp || globalThis.BG_IMP) && STATE.bgTrip)) return null;
-  const bi = await bgInfo(); if (!bi || bi.taken) return null;
+  const bi = await bgInfo(); if (!bi || bi.v2 || bi.taken) return null;
   const tgt = { spr: 30000, tob: 600, ecs: 2500 };
   const q = {};
   const rows = await E(() => [...document.querySelectorAll('#slip tbody tr')].map(tr => tr.querySelector('input[type=number]')?.dataset.id).filter(Boolean));

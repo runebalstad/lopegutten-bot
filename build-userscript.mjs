@@ -11,7 +11,7 @@ const out = process.argv[2] || `${process.env.HOME}/lopegutten.user.js`;
 // senere lag som overstyrer f.eks. BOT.handle blir sett av bot.js sine egne kall.
 const layer = f => readFileSync(join(ROOT, f), 'utf8').replaceAll('globalThis.', 'BOT.')
   .replace(/^(async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm, (m, a, n) => `;BOT.${n} = ${a || ''}function ${n}(`);
-const LAYERS = ['bot.js', 'bergen.js', 'tromso.js', 'extra.js'];
+const LAYERS = ['bot.js', 'bergen.js', 'tromso.js', 'extra.js', 'ach3.js'];
 const src = LAYERS.map(f => `// ---- ${f} ----\n{\n${layer(f)}\n}`).join('\n');
 const tpl = readFileSync(join(ROOT, 'lopegutten.user.tpl.js'), 'utf8');
 for (const mark of ["/*SRC*/''", '/*CARDS*/[]']) if (!tpl.includes(mark)) throw new Error('template marker missing: ' + mark);
