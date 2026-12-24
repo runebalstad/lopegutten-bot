@@ -4,7 +4,7 @@
   var BASE = '/api/skjerm';          // same-origin proxy via panel.mjs (port 8091, HttpOnly-cookie)
   var key = new URLSearchParams(location.search).get('key') || '';
   var keyQs = key ? '&key=' + encodeURIComponent(key) : '';
-  var VIS = 15000, STOR = 4000;
+  var VIS = 10000, STOR_PAUSE = 450;
 
   var stil = document.createElement('style');
   stil.textContent = [
@@ -58,7 +58,7 @@
   var klarSet = new Set(), starterSet = new Set();
 
   function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
-  function pngUrl(p4, slot) { return BASE + '/png?kort=' + encodeURIComponent(p4) + '&slot=' + encodeURIComponent(slot) + '&t=' + Date.now() + keyQs; }
+  function pngUrl(p4, slot, live) { return BASE + '/png?kort=' + encodeURIComponent(p4) + '&slot=' + encodeURIComponent(slot) + (live ? '&live=1' : '') + '&t=' + Date.now() + keyQs; }
   function nyTid() { return new Date().toLocaleTimeString('nb-NO'); }
 
   function byggKort(p4, navn, slots, erOnkel) {
@@ -146,20 +146,27 @@
   var storTittel = document.getElementById('sjrStorTittel');
   var storTimer = null, storK = '', storS = '';
 
+  function nesteStor() {
+    clearTimeout(storTimer);
+    if (paused || !storK || storEl.style.display === 'none') return;
+    storTimer = setTimeout(function () {
+      if (!paused && storK && storEl.style.display !== 'none') storImg.src = pngUrl(storK, storS, true);
+    }, STOR_PAUSE);
+  }
+  storImg.onload = nesteStor;
+  storImg.onerror = function () { clearTimeout(storTimer); storTimer = setTimeout(nesteStor, 1200); };
+
   rute.addEventListener('click', function (e) {
     var btn = e.target.closest('.sjr-slot');
     if (!btn || btn.disabled) return;
     storK = btn.dataset.k; storS = btn.dataset.s;
-    storTittel.textContent = btn.dataset.navn + ' (' + storK + (storK === 'ONKEL' ? '' : ' · ' + storS) + ')';
-    storImg.src = pngUrl(storK, storS);
+    storTittel.textContent = btn.dataset.navn + ' (' + storK + (storK === 'ONKEL' ? '' : ' · ' + storS) + ') · LIVE (~1 s)';
     storEl.style.display = 'flex';
-    clearInterval(storTimer);
-    storTimer = setInterval(function () {
-      if (!paused && storK) storImg.src = pngUrl(storK, storS);
-    }, STOR);
+    clearTimeout(storTimer);
+    storImg.src = pngUrl(storK, storS, true);
   });
 
-  function lukk() { storEl.style.display = 'none'; clearInterval(storTimer); storK = ''; }
+  function lukk() { storEl.style.display = 'none'; clearTimeout(storTimer); storK = ''; }
   document.getElementById('sjrLukk').addEventListener('click', lukk);
   storEl.addEventListener('click', function (e) { if (e.target === storEl) lukk(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') lukk(); });

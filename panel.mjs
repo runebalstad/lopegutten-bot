@@ -772,6 +772,7 @@ createServer(async (req, res) => {
       const qs = new URLSearchParams();
       if (u.searchParams.get('kort')) qs.set('kort', u.searchParams.get('kort'));
       if (u.searchParams.get('slot')) qs.set('slot', u.searchParams.get('slot'));
+      if (u.searchParams.get('live')) qs.set('live', u.searchParams.get('live'));
       if (u.searchParams.get('t')) qs.set('t', u.searchParams.get('t'));
       return proxySkjermGet('/png?' + qs.toString(), res);
     }

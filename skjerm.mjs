@@ -12,7 +12,8 @@ import WebSocket from 'ws';
 const ROT = join(homedir(), '.local/share/lopegutten-bot');
 const PORT = Number(process.env.LG_SKJERM_PORT || 8092);
 const NOKKEL = readFileSync(join(ROT, 'panelnokkel.txt'), 'utf8').trim();
-const CACHE_MS = 30000; // tøft tak: hyppigere CDP-trafikk destabiliserer bot-øktene (vist i praksis 21.12)
+const CACHE_MS = 10000;     // rutenett: 10 s cache (trygt for alle økter samtidig)
+const LIVE_CACHE_MS = 800; // forstørret / Overta (?live=1): ~1 bilde/s for det ene vinduet du ser på
 
 const kortnavn = () => {
   const m = {};
@@ -31,7 +32,7 @@ const kortnavn = () => {
 import { execFile } from 'node:child_process';
 const kjorer = profil => new Promise(res => execFile('pgrep', ['-f', 'user-data-dir=' + profil], (err, out) => res(!err && !!out.trim())));
 const vent = ms => new Promise(r => setTimeout(r, ms));
-const cdpEn = (port, sti) => new Promise((resolve, reject) => {
+const cdpEn = (port, sti, quality = 62) => new Promise((resolve, reject) => {
   const ws = new WebSocket('ws://127.0.0.1:' + port + sti, { maxPayload: 64 * 1024 * 1024 });
   const ferdig = (feil, buf) => { try { ws.close() } catch (_) {} clearTimeout(t); feil ? reject(feil) : resolve(buf) };
   const t = setTimeout(() => ferdig(new Error('timeout')), 9000);
@@ -49,12 +50,12 @@ const cdpEn = (port, sti) => new Promise((resolve, reject) => {
         send('Target.attachToTarget', { targetId: spill.targetId, flatten: true });
       } else if (m.result.data) ferdig(null, Buffer.from(m.result.data, 'base64'));
     }
-    if (m.method === 'Target.attachedToTarget') { send('Page.captureScreenshot', { format: 'jpeg', quality: 62 }, m.params.sessionId) }
+    if (m.method === 'Target.attachedToTarget') { send('Page.captureScreenshot', { format: 'jpeg', quality }, m.params.sessionId) }
   });
   ws.on('open', () => send('Target.getTargets', {}));
 });
 const profilFor = (kort, slot) => kort === 'ONKEL' ? join(ROT, 'card-onkel') : join(ROT, 'card-' + kort + '-' + slot);
-const cdpHent = async (kort, slot) => {
+const cdpHent = async (kort, slot, quality = 62) => {
   const profil = profilFor(kort, slot);
   const portfil = join(profil, 'DevToolsActivePort');
   if (!existsSync(portfil) || !(await kjorer(profil))) throw new Error('ingen kjorende okt for dette kortet');
@@ -65,7 +66,7 @@ const cdpHent = async (kort, slot) => {
   try { [port, sti] = readFileSync(portfil, 'utf8').trim().split('\n') } catch (_) { throw new Error('ingen kjorende okt for dette kortet') }
   let sist = null;
   for (let forsok = 0; forsok < 4; forsok++) {
-    try { return await cdpEn(port, sti) } catch (e) {
+    try { return await cdpEn(port, sti, quality) } catch (e) {
       sist = e;
       // porten kan være i oppstartsfase — men hvis prosessen er borte er økten død, gi opp med en gang
       if (!(await kjorer(profil))) break;
@@ -164,12 +165,13 @@ async function cdpTekst(kort, slot, tekst) {
 
 // ---------- cache + dedupe ----------
 const cache = new Map(), paagar = new Map();
-async function hent(kort, slot) {
+async function hent(kort, slot, live = false) {
   const nokkel = kort + '-' + slot;
+  const ttl = live ? LIVE_CACHE_MS : CACHE_MS;
   const c = cache.get(nokkel);
-  if (c && Date.now() - c.tid < CACHE_MS) return c.buf;
+  if (c && Date.now() - c.tid < ttl) return c.buf;
   if (paagar.has(nokkel)) return paagar.get(nokkel);
-  const p = cdpHent(kort, slot).then(buf => { cache.set(nokkel, { buf, tid: Date.now() }); paagar.delete(nokkel); return buf })
+  const p = cdpHent(kort, slot, live ? 50 : 62).then(buf => { cache.set(nokkel, { buf, tid: Date.now() }); paagar.delete(nokkel); return buf })
     .catch(e => { paagar.delete(nokkel); throw e });
   paagar.set(nokkel, p);
   return p;
@@ -228,12 +230,13 @@ createServer(async (req, res) => {
     if (u.pathname === '/png') {
       let kort = (u.searchParams.get('kort') || '').toUpperCase();
       const slot = u.searchParams.get('slot') === 'nor' ? 'nor' : 'imp';
+      const live = u.searchParams.get('live') === '1';
       if (kort !== 'ONKEL') {
         if (/^[A-Z0-9]{4}$/.test(kort)) kort = Object.keys(KORT).find(k => k.startsWith(kort)) || kort;
         if (!/^[A-Z0-9]{12}$/.test(kort) || !(kort in KORT)) { res.statusCode = 400; return res.end('ugyldig kort') }
       }
       try {
-        const buf = await hent(kort, slot);
+        const buf = await hent(kort, slot, live);
         res.setHeader('content-type', 'image/jpeg');
         res.setHeader('cache-control', 'no-store');
         return res.end(buf);

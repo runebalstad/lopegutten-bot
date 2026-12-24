@@ -1104,7 +1104,7 @@ async function kjorNa(kode,btn){
   btn.disabled=false;
 }
 
-/* ---------- Overta (stor live-visning med klikk-gjennom) ---------- */
+/* ---------- Overta (stor live-visning med klikk-gjennom, ~1 bilde/s) ---------- */
 const SKJERM_BASE='/api/skjerm';
 let ovKort='',ovSlot='imp',ovTimer=null;
 function settSlotKnapper(){
@@ -1112,20 +1112,27 @@ function settSlotKnapper(){
   $('overtaNor').setAttribute('aria-pressed',String(ovSlot==='nor'));
 }
 function ovBilde(){
-  $('overtaImg').src=SKJERM_BASE+'/png?kort='+encodeURIComponent(ovKort)+'&slot='+encodeURIComponent(ovSlot)+'&t='+Date.now()+(key?'&key='+encodeURIComponent(key):'');
+  clearTimeout(ovTimer);
+  if($('overta').hidden||!ovKort)return;
+  $('overtaImg').src=SKJERM_BASE+'/png?kort='+encodeURIComponent(ovKort)+'&slot='+encodeURIComponent(ovSlot)+'&live=1&t='+Date.now()+(key?'&key='+encodeURIComponent(key):'');
+}
+function ovNeste(ms){
+  clearTimeout(ovTimer);
+  if($('overta').hidden||!ovKort)return;
+  ovTimer=setTimeout(ovBilde,ms);
 }
 function overtaAapen(kode,navn){
   ovKort=kode;ovSlot='imp';
   $('overta').hidden=false;
-  $('overtaTittel').textContent='Overta: '+navn+' ('+kode+')';
+  $('overtaTittel').textContent='Overta: '+navn+' ('+kode+') · LIVE (~1 s)';
   settSlotKnapper();ovBilde();
-  clearInterval(ovTimer);ovTimer=setInterval(()=>{if(!$('overta').hidden)ovBilde()},4000);
 }
 function overtaLukk(){
   if($('overta').hidden)return;
-  $('overta').hidden=true;clearInterval(ovTimer);
+  $('overta').hidden=true;clearTimeout(ovTimer);
   $('overtaImg').src='';$('overtaStatus').textContent='';
 }
+$('overtaImg').addEventListener('load',()=>ovNeste(450));
 $('overtaImg').addEventListener('click',async e=>{
   const im=$('overtaImg'),r=im.getBoundingClientRect();
   if(!im.naturalWidth)return;
@@ -1136,7 +1143,7 @@ $('overtaImg').addEventListener('click',async e=>{
     const j=await api('/api/klikk',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kort:ovKort,slot:ovSlot,x,y,w:im.naturalWidth,h:im.naturalHeight})});
     $('overtaStatus').textContent=j.ok?('klikk sendt til økten ('+j.x+','+j.y+')'):'klikk-feil: '+(j.err||'?');
   }catch(err){$('overtaStatus').textContent='klikk-feil: '+err}
-  setTimeout(ovBilde,700);
+  setTimeout(ovBilde,250);
 });
 $('overtaForm').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -1154,6 +1161,7 @@ $('overtaLukk').addEventListener('click',overtaLukk);
 $('overtaImg').addEventListener('error',()=>{
   if($('overta').hidden||!$('overtaImg').getAttribute('src'))return;
   $('overtaStatus').textContent='fant ingen live økt for dette slotet — kortet kjører kanskje ikke nå (prøv «Kjør nå» eller vent på syklusen).';
+  ovNeste(2000);
 });
 
 /* ---------- felles klikk/tastatur-håndtering ---------- */
