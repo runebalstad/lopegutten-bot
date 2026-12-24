@@ -111,47 +111,52 @@ a{color:var(--bl)}
 .tell b{display:block;font:700 19px var(--mono);font-variant-numeric:tabular-nums;color:var(--te);margin:2px 0}
 .tell span{color:var(--ma);font-size:11px;font-family:var(--mono)}
 
-/* ===== Flåte-kortvisning (0 horisontal scroll, klart visuelt hierarki) ===== */
+/* ===== Flåte-tabell (kompakt 7-kolonners tabell, 0 horisontal scroll) ===== */
 .scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--ka);border-radius:var(--r-md);background:var(--flat)}
+.kortboks{border:1px solid var(--ka);border-radius:var(--r-md);background:var(--flat);overflow:hidden}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
-th,td{padding:6px 10px;border-bottom:1px solid var(--ka);text-align:left;vertical-align:top}
+th,td{padding:7px 8px;border-bottom:1px solid var(--ka);text-align:left;vertical-align:top}
 tbody tr:nth-child(even){background:var(--bg-inset)}
 tbody tr:last-child td{border-bottom:none}
 th{color:var(--ma);font:600 10.5px var(--mono);text-transform:uppercase;letter-spacing:.08em;border-bottom:1px solid var(--ka2);white-space:nowrap}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 td.num{font-family:var(--mono);font-size:12px}
 .num.ok{color:var(--gr)}.num.advar{color:var(--ad)}.num.feil{color:var(--ro)}
-.flate-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(540px,1fr));gap:12px}
-.fkort{background:var(--flat);border:1px solid var(--ka);border-left:3px solid var(--ka2);border-radius:var(--r-lg);padding:13px 14px;display:flex;flex-direction:column;gap:10px;min-width:0;transition:border-color .15s ease}
-.fkort:hover{border-color:var(--ka2)}
-.fkort.online{border-left-color:var(--gr)}
-.fkort.pauset{border-left-color:var(--ad)}
-.fk-topp{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.fk-ident{display:flex;flex-direction:column;gap:3px;min-width:0}
-.fk-tittel{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.kort-navn{font-weight:700;font-size:15.5px;color:var(--te);letter-spacing:.01em}
-.kort-meta{font:11px/1.4 var(--mono);color:var(--dem)}
-.fk-knapper{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
-.fk-knapper .styrknapp{padding:4px 9px;font-size:11px;border-radius:var(--r-sm)}
-.fk-data{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:9px 11px;background:var(--bg-inset);border:1px solid var(--ka);border-radius:var(--r-md)}
-.fk-felt h4{margin:0 0 4px;font:600 9.5px var(--mono);color:var(--dem);text-transform:uppercase;letter-spacing:.11em}
-.oko-hoved{font:700 17px/1.2 var(--mono);color:var(--gr);font-variant-numeric:tabular-nums}
-.oko-rad{font:11px/1.5 var(--mono);color:var(--ma);margin-top:2px}
+#korttab{table-layout:fixed;width:100%}
+#korttab th,#korttab td{overflow-wrap:break-word}
+#korttab .c-kort{width:19%}
+#korttab .c-oko{width:14%;padding-right:12px}
+#korttab .c-maal{width:16%}
+#korttab .c-resp{width:13%}
+#korttab .c-jobb{width:12%}
+#korttab .c-kamp{width:12%}
+#korttab .c-styr{width:14%}
+#korttab tr.online td:first-child{border-left:3px solid var(--gr)}
+#korttab tr.pauset td:first-child{border-left:3px solid var(--ad)}
+.kort-topp{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:2px}
+.kort-navn{font-weight:700;font-size:13.5px;color:var(--te)}
+.kort-meta{font:10.5px/1.4 var(--mono);color:var(--dem)}
+.oko-hoved{font:700 13px var(--mono);color:var(--gr);font-variant-numeric:tabular-nums}
+.oko-rad{font:10.5px/1.45 var(--mono);color:var(--ma);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .oko-rad b{color:var(--te);font-weight:600}
-.maal-wrap{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.fk-oppg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.oppg-boks{background:var(--bg-inset);border:1px solid var(--ka);border-radius:var(--r-md);padding:9px 10px;display:flex;flex-direction:column;gap:5px;min-width:0}
-.oppg-boks.mangler{border-color:var(--p-amber-700);background:linear-gradient(180deg,#121008 0%,var(--bg-inset) 100%)}
-.oppg-boks.ferdig{border-color:#1a3d27}
-.oppg-etikett{font:600 9.5px var(--mono);color:var(--ma);text-transform:uppercase;letter-spacing:.1em}
-.oppg-tall{font:700 12.5px var(--mono);font-variant-numeric:tabular-nums;color:var(--te)}
-.oppg-sub{font:10.5px/1.35 var(--mono);color:var(--dem)}
-.oppg-ok{font:700 11px var(--mono);color:var(--gr);margin-top:auto;padding-top:2px}
-.oppg-kjor{font:700 11px var(--mono);color:var(--ad);margin-top:auto;padding-top:2px}
-.oppg-knapp{padding:5px 8px;font-size:11px;border-radius:var(--r-sm);line-height:1.25;margin-top:auto;width:100%;text-align:center}
+.maal-wrap{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.oppg-wrap{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.oppg-tall{font:700 11.5px var(--mono);font-variant-numeric:tabular-nums;color:var(--te)}
+.oppg-sub{font:10px/1.3 var(--mono);color:var(--dem)}
+.oppg-ok{font:700 10.5px var(--mono);color:var(--gr)}
+.oppg-kjor{font:700 10.5px var(--mono);color:var(--ad)}
+.oppg-knapp{padding:3px 7px;font-size:10.5px;border-radius:var(--r-sm);line-height:1.25;min-height:24px}
 .oppg-knapp.mangler{background:var(--p-amber-900);border-color:var(--p-amber-700);color:var(--ad)}
-.oppg-knapp.mangler:hover{background:#36290e;border-color:var(--ad);color:#fde68a}
-.mini{display:block;width:100%;height:5px;background:#0f1812;border:1px solid var(--ka);border-radius:2px;overflow:hidden}
+.oppg-knapp.mangler:hover:not(:disabled){background:#36290e;border-color:var(--ad);color:#fde68a}
+.styr-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.styr-grid .styrknapp{width:100%;padding:3px 4px;font-size:10.5px;min-height:24px;text-align:center;white-space:nowrap}
+button.sort{background:none;border:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;min-height:0;
+  padding:2px 0;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+button.sort:hover{color:var(--te);background:none}
+button.sort:after{content:'';font-size:9px}
+th[aria-sort="ascending"] button.sort:after{content:'▲'}
+th[aria-sort="descending"] button.sort:after{content:'▼'}
+.mini{display:block;width:100%;max-width:110px;height:5px;background:#0f1812;border:1px solid var(--ka);border-radius:2px;overflow:hidden}
 .mini i{display:block;height:100%}
 .mini i.ok{background:var(--gr)}.mini i.info{background:var(--bl)}.mini i.advar{background:var(--ad)}.mini i.feil{background:var(--ro)}
 .unders{display:block;font-size:10px;color:var(--ma);font-family:var(--mono)}
@@ -275,17 +280,23 @@ pre{background:var(--flat2);border:1px solid var(--ka);border-radius:6px;padding
 mark{background:#271e0d;color:var(--ad);padding:0 2px;border-radius:2px}
 footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px solid var(--ka);padding-top:8px}
 
-/* ===== Mobil og smale skjermer (0 horisontal scroll) ===== */
-@media(max-width:1120px){
-  .flate-grid{grid-template-columns:1fr}
+/* ===== Mobil og smale skjermer (kortvisning uten horisontal scroll) ===== */
+@media(max-width:960px){
+  #korttab,#korttab tbody{display:block;width:100%}
+  #korttab thead{display:none}
+  #korttab tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px;border-bottom:2px solid var(--ka2);background:var(--flat)}
+  #korttab tbody tr:nth-child(even){background:var(--bg-inset)}
+  #korttab td{display:block;width:auto!important;padding:0;border:none;text-align:left!important}
+  #korttab td.c-kort,#korttab td.c-maal,#korttab td.c-styr{grid-column:1/-1}
+  #korttab td[data-label]::before{content:attr(data-label);display:block;font:600 9.5px var(--mono);color:var(--ma);text-transform:uppercase;letter-spacing:.08em;margin-bottom:2px}
+  .styr-grid{grid-template-columns:repeat(4,1fr)}
 }
 @media(max-width:700px){
   body{padding:10px}
   .mast{flex-direction:column;align-items:flex-start}
   .stor{font-size:24px}
   .grid2{grid-template-columns:1fr}
-  .fk-data{grid-template-columns:1fr}
-  .fk-oppg{grid-template-columns:1fr}
+  .styr-grid{grid-template-columns:1fr 1fr}
   .sortbar{margin-left:0;width:100%}
 }
 /* ===== Redusert bevegelse ===== */
@@ -350,7 +361,19 @@ footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px soli
     <button type="button" class="styrknapp" id="sortRetnBtn" aria-label="Bytt sorteringsretning" title="Bytt stigende/synkende">▲</button>
   </span>
 </div>
-<div id="kortGrid" class="flate-grid" aria-label="Spillerkort i flåten"></div>
+<div class="kortboks">
+<table id="korttab">
+<thead><tr>
+<th scope="col" class="c-kort" id="th-navn"><button type="button" class="sort" data-k="navn" aria-label="Sorter etter kortnavn">Kort · Status</button></th>
+<th scope="col" class="c-oko num" id="th-penger"><button type="button" class="sort" data-k="penger" aria-label="Sorter etter penger">Økonomi</button></th>
+<th scope="col" class="c-maal" id="th-maal">Mål · Byer</th>
+<th scope="col" class="c-resp" id="th-resp"><button type="button" class="sort" data-k="resp" aria-label="Sorter etter respekt i dag">Respekt · Tributt</button></th>
+<th scope="col" class="c-jobb" id="th-jobb"><button type="button" class="sort" data-k="jobb" aria-label="Sorter etter jobbprosent">Gjengjobb</button></th>
+<th scope="col" class="c-kamp" id="th-kamp">Gatekamp · Løkka</th>
+<th scope="col" class="c-styr" id="th-styring">Styring</th>
+</tr></thead><tbody></tbody>
+</table>
+</div>
 <div class="linje" id="styringStatus" role="status" aria-live="polite"></div>
 
 <div class="grid2">
@@ -612,7 +635,7 @@ async function oppdater(){
   if(valgt)visLogg();
 }
 
-/* ---------- flåte-kortvisning (0 horisontal scroll · 3 egne oppgavebokser: Tributt, Gjengjobb, Gatekamp) ---------- */
+/* ---------- flåte-tabell (0 horisontal scroll · 3 egne oppgaveceller: Tributt, Gjengjobb, Gatekamp) ---------- */
 function jobbPct(k){return k.jobb?Math.min(100,Math.round(100*k.jobb.prog/(k.jobb.target||1))):null}
 function fargePct(p){return p>=100?'ok':p>60?'advar':'feil'}
 function erRespUferdig(k){return k.cap!=null?(k.resp||0)<k.cap:true}
@@ -625,30 +648,25 @@ function erJobbUferdig(k){
   return true;
 }
 function harAktivOppg(k,type){return (k.manuell||[]).some(o=>o===type||o.split(',').includes(type))}
-/* Verifisert formel: respekt ≈ 300 × log10(beløp / 50 000) per betaling.
-   500k-pakker gir ~300 resp/stk (~5 mill for 3 000); 10M-pakker gir ~690 resp/stk (~45–50 mill for 3 000). */
 function tribEstimat(gjenstaar){
   if(gjenstaar<=0)return '';
   const n500=Math.ceil(gjenstaar/300);
-  const krSmaa=n500*500000;
-  return '~'+fmtKort(krSmaa)+' i 500k-pakker';
+  return '~'+fmtKort(n500*500000);
 }
-function respBoks(k){
+function respCelle(k){
   const kjorer=harAktivOppg(k,'resp')||harAktivOppg(k,'tribute');
   const cap=k.cap||3000, resp=k.resp||0, igjen=Math.max(0,cap-resp);
   const uferdig=erRespUferdig(k);
   const p=Math.min(100,Math.round(100*resp/cap));
-  let h='<div class="oppg-boks '+(uferdig?'mangler':'ferdig')+'">';
-  h+='<span class="oppg-etikett">Respekt · Tributt</span>';
+  let h='<div class="oppg-wrap">';
   h+='<span class="oppg-tall num '+fargePct(p)+'">'+esc(fmtFull(resp))+' / '+fmtFull(cap)+'</span>';
   h+='<span class="mini" aria-hidden="true"><i class="'+fargePct(p)+'" style="width:'+p+'%"></i></span>';
-  if(uferdig)h+='<span class="oppg-sub" title="Logaritmisk: 500k gir ~300 resp (~5 mill for 3 000), 10 mill gir ~690 resp (~45 mill for 3 000)">'+esc(tribEstimat(igjen))+'</span>';
   if(kjorer){
-    h+='<span class="oppg-kjor">⏳ Betaler tributt…</span>';
+    h+='<span class="oppg-kjor">⏳ Betaler…</span>';
   }else if(uferdig){
-    h+='<button type="button" class="styrknapp oppg-knapp mangler" data-oppg="resp" data-kort="'+esc(k.kode)+'" aria-label="Betal tributt til 3 000 respekt for '+esc(k.navn)+'">💰 Betal tributt</button>';
+    h+='<button type="button" class="styrknapp oppg-knapp mangler" data-oppg="resp" data-kort="'+esc(k.kode)+'" title="Betal 500k-pakker til 3 000 respekt ('+esc(tribEstimat(igjen))+')" aria-label="Betal tributt til 3 000 respekt for '+esc(k.navn)+'">💰 Betal tributt</button>';
   }else{
-    h+='<span class="oppg-ok">✔ 3 000 / 3 000</span>';
+    h+='<span class="oppg-ok">✔ 3 000</span>';
   }
   return h+'</div>';
 }
@@ -659,77 +677,69 @@ function jobbTittel(k){
   if(k.jobb.perDay)t+=' Kortet i dag: '+fmtKort(k.jobb.myToday)+' / '+fmtKort(k.jobb.perDay)+'.';
   return t;
 }
-function jobbBoks(k){
+function jobbCelle(k){
   const kjorer=harAktivOppg(k,'job');
   const jp=jobbPct(k);
   const uferdig=erJobbUferdig(k);
   const dagskvote=!!(k.jobb&&k.jobb.perDay&&(k.jobb.myToday||0)>=k.jobb.perDay);
-  const ferdig=!!(k.jobb&&(jp>=100||k.jobb.done||dagskvote));
-  let h='<div class="oppg-boks '+(uferdig?'mangler':ferdig?'ferdig':'')+'" title="'+esc(jobbTittel(k))+'">';
-  h+='<span class="oppg-etikett">Gjengjobb</span>';
+  let h='<div class="oppg-wrap" title="'+esc(jobbTittel(k))+'">';
   if(k.jobb){
     h+='<span class="oppg-tall">'+esc(k.jobb.kind)+' <span class="num '+fargePct(jp)+'">'+jp+'\u00a0%</span></span>';
     h+='<span class="mini" aria-hidden="true"><i class="'+fargePct(jp)+'" style="width:'+jp+'%"></i></span>';
-    if(k.jobb.perDay)h+='<span class="oppg-sub">i dag: '+fmtKort(k.jobb.myToday)+' / '+fmtKort(k.jobb.perDay)+'</span>';
+    if(k.jobb.perDay)h+='<span class="oppg-sub">'+fmtKort(k.jobb.myToday)+' / '+fmtKort(k.jobb.perDay)+'</span>';
   }else{
-    h+='<span class="oppg-tall muted">ingen data</span>';
+    h+='<span class="oppg-tall muted">—</span>';
   }
   if(kjorer){
-    h+='<span class="oppg-kjor">⏳ Gjør jobb…</span>';
+    h+='<span class="oppg-kjor">⏳ Jobber…</span>';
   }else if(uferdig){
     h+='<button type="button" class="styrknapp oppg-knapp mangler" data-oppg="job" data-kort="'+esc(k.kode)+'" aria-label="Fullfør gjengjobb for '+esc(k.navn)+'">▶ Gjør jobb</button>';
   }else if(!k.jobb){
     h+='<button type="button" class="styrknapp oppg-knapp" data-oppg="job" data-kort="'+esc(k.kode)+'" aria-label="Kjør gjengjobb for '+esc(k.navn)+'">▶ Kjør jobb</button>';
   }else{
-    h+='<span class="oppg-ok">'+(jp>=100||k.jobb.done?'✔ 100 %':'✔ Dagskvote')+'</span>';
+    h+='<span class="oppg-ok">'+(jp>=100||k.jobb.done?'✔ 100 %':'✔ Kvote')+'</span>';
   }
   return h+'</div>';
 }
-function kampBoks(k){
+function kampCelle(k){
   const kjorer=harAktivOppg(k,'fight');
   const brukt=k.kamp==='used', spart=k.kamp==='spart';
-  let h='<div class="oppg-boks '+(brukt?'ferdig':spart?'':'mangler')+'">';
-  h+='<span class="oppg-etikett">Gatekamp · Løkka</span>';
+  let h='<div class="oppg-wrap">';
   if(brukt){
-    h+='<span class="oppg-tall num ok">Tatt i dag</span>';
-    h+='<span class="oppg-sub">1/1 brukt · ny i morgen</span>';
-    h+='<span class="oppg-ok">✔ Fullført</span>';
+    h+='<span class="oppg-tall num ok">Tatt i dag</span><span class="oppg-ok">✔ 1/1</span>';
   }else if(spart){
     h+='<span class="oppg-tall num advar">Spart</span>';
-    h+='<span class="oppg-sub">leder over margin</span>';
-    h+='<button type="button" class="styrknapp oppg-knapp" data-oppg="fight" data-kort="'+esc(k.kode)+'" aria-label="Ta gatekamp på Grünerløkka for '+esc(k.navn)+'">⚔ Ta kamp</button>';
+    h+=kjorer?'<span class="oppg-kjor">⏳ Slåss…</span>':'<button type="button" class="styrknapp oppg-knapp" data-oppg="fight" data-kort="'+esc(k.kode)+'" aria-label="Ta gatekamp på Grünerløkka for '+esc(k.navn)+'">⚔ Ta kamp</button>';
   }else{
-    h+='<span class="oppg-tall num advar">Klar</span>';
-    h+='<span class="oppg-sub">mål: Grünerløkka</span>';
+    h+='<span class="oppg-tall num advar">Klar · Løkka</span>';
     h+=kjorer?'<span class="oppg-kjor">⏳ Slåss…</span>':'<button type="button" class="styrknapp oppg-knapp mangler" data-oppg="fight" data-kort="'+esc(k.kode)+'" aria-label="Ta gatekamp på Grünerløkka for '+esc(k.navn)+'">⚔ Ta kamp</button>';
   }
   return h+'</div>';
 }
-function okoBoks(k){
-  const zTxt=k.swiss!=null?fmtKort(k.swiss)+(k.paaVei?' (+'+fmtKort(k.paaVei)+' på vei)':''):'—';
+function okoCelle(k){
+  const zTxt=k.swiss!=null?fmtKort(k.swiss)+(k.paaVei?' (+'+fmtKort(k.paaVei)+')':''):'—';
   let stv='—';
   if(k.stv&&k.stv.done)stv='✔'+(k.stv.val?' '+fmtKort(k.stv.val):'');
   else if(k.stv&&k.stv.val)stv=fmtKort(k.stv.val);
   else if(k.stv&&k.stv.mis)stv='mis '+(k.stv.mis|0);
   else if(k.stvTxt)stv=k.stvTxt;
-  return '<div class="fk-felt"><h4>Økonomi</h4>'+
-    '<div class="oko-hoved">'+belop(k.penger)+'</div>'+
-    '<div class="oko-rad">Zürich: <b>'+esc(zTxt)+'</b></div>'+
-    '<div class="oko-rad">Stavanger: <b class="'+(k.stv&&k.stv.done?'num ok':'')+'">'+esc(stv)+'</b></div></div>';
+  return '<div class="oko-hoved">'+belop(k.penger)+'</div>'+
+    '<div class="oko-rad" title="Zürich-saldo">Zür: <b>'+esc(zTxt)+'</b></div>'+
+    '<div class="oko-rad" title="Stavanger">Stv: <b class="'+(k.stv&&k.stv.done?'num ok':'')+'">'+esc(stv)+'</b></div>';
 }
-function maalBoks(k){
+function maalCelle(k){
   const im=k.imp;
-  if(!im)return '<div class="fk-felt"><h4>Mål · Byer</h4><span class="linje">ingen live IMP-telemetri ennå</span></div>';
+  if(!im)return '<span class="muted">—</span>';
   const b=[];
   b.push('<span class="maalchip'+(im.vif?'':' av')+'" title="Vålerenga / Vedde-Glenn">'+(im.vif?'VIF ✔':'VIF —')+'</span>');
   if(im.heat!=null)b.push('<span class="maalchip'+(im.heat>=60?' advar':' av')+'" title="Søkelys">🔥'+im.heat+'</span>');
-  if(im.dist!=null)b.push('<span class="maalchip'+(im.dist>=6?'':' advar')+'" title="Oslo-bydeler">'+im.dist+'/6 bydeler</span>');
+  if(im.dist!=null)b.push('<span class="maalchip'+(im.dist>=6?'':' advar')+'" title="Oslo-bydeler">'+im.dist+'/6</span>');
   if(im.gflv!=null)b.push('<span class="maalchip" title="Gudfar-nivå">★'+im.gflv+'</span>');
-  if(im.bg)b.push('<span class="maalchip" title="Bergen er din">⚓ Bergen</span>');
-  if(im.trm)b.push('<span class="maalchip" title="Nordens konge">❄ Tromsø</span>');
-  if(im.sp&&im.sp.open)b.push('<span class="maalchip" title="Spania'+(im.sp.sub?' + ubåt':'')+'">☀ Spania'+(im.sp.sub?' + ubåt':'')+'</span>');
-  if(k.slukt)b.push('<span class="maalchip advar" title="SLUKT: siste spilleår">sluttår</span>');
-  return '<div class="fk-felt"><h4>Mål · Byer</h4><div class="maal-wrap">'+b.join('')+'</div></div>';
+  if(im.bg)b.push('<span class="maalchip" title="Bergen er din">⚓</span>');
+  if(im.trm)b.push('<span class="maalchip" title="Nordens konge">❄</span>');
+  if(im.sp&&im.sp.open)b.push('<span class="maalchip" title="Spania'+(im.sp.sub?' + ubåt':'')+'">☀'+(im.sp.sub?'⚓':'')+'</span>');
+  if(k.slukt)b.push('<span class="maalchip advar" title="SLUKT: siste spilleår">slutt</span>');
+  return '<div class="maal-wrap">'+b.join('')+'</div>';
 }
 function slektCelle(k){
   if(!k.slekt)return '';
@@ -774,31 +784,38 @@ function renderKort(){
     const av=hent(a),bv=hent(b);
     return (typeof av==='string'?String(av).localeCompare(String(bv),'nb'):(av<bv?-1:av>bv?1:0))*sortDir;
   });
-  $('kortGrid').innerHTML=kol.map(k=>{
+  document.querySelector('#korttab tbody').innerHTML=kol.map(k=>{
     const advarsel=(k.spawnFeil?'<span class="pill feil" title="'+esc(k.spawnFeilTxt||'spawn-feil')+'">⚠ '+k.spawnFeil+'</span>':'');
     const meta=[];
     if(k.dag!=null)meta.push('Dag '+fmtFull(k.dag)+(k.aar?' ('+k.aar+')':''));
-    if(k.rank!=null)meta.push(k.rank===5?'Gudfar':'Rank '+k.rank);
-    if(k.ach!=null)meta.push('ACH '+k.ach+(k.funksjoner?' ✔':''));
-    const cls='fkort'+((k.impLive||k.norLive)?' online':k.pauset?' pauset':'');
-    return '<article class="'+cls+'">'+
-      '<div class="fk-topp">'+
-        '<div class="fk-ident">'+
-          '<div class="fk-tittel"><span class="kort-navn">'+esc(k.navn)+'</span>'+statusCelle(k)+slektCelle(k)+advarsel+'</div>'+
-          '<div class="kort-meta">'+esc(meta.join(' · ')||'ingen loggdata ennå')+'</div>'+
-        '</div>'+
-        '<div class="fk-knapper">'+
-          '<button type="button" class="styrknapp" data-logginn="'+esc(k.kode)+'" aria-label="Logg inn på '+esc(k.navn)+'">Logg inn</button>'+
-          '<button type="button" class="styrknapp fare" data-overta="'+esc(k.kode)+'" data-navn="'+esc(k.navn)+'" aria-label="Overta '+esc(k.navn)+'">Overta</button>'+
-          '<button type="button" class="styrknapp" data-pause="'+esc(k.kode)+'" data-pa="'+(k.pauset?'0':'1')+'" aria-label="'+(k.pauset?'Aktiver ':'Pause ')+esc(k.navn)+'">'+(k.pauset?'Fortsett':'Pause')+'</button>'+
-          '<button type="button" class="styrknapp" data-kjor="'+esc(k.kode)+'" aria-label="Kjør '+esc(k.navn)+' nå">Kjør nå</button>'+
-        '</div>'+
-      '</div>'+
-      '<div class="fk-data">'+okoBoks(k)+maalBoks(k)+'</div>'+
-      '<div class="fk-oppg">'+respBoks(k)+jobbBoks(k)+kampBoks(k)+'</div>'+
-    '</article>';
-  }).join('')||'<div class="kort linje">ingen kort matcher filteret</div>';
+    if(k.rank!=null)meta.push(k.rank===5?'Gudfar':'R'+k.rank);
+    if(k.ach!=null)meta.push('ACH '+k.ach+(k.funksjoner?'✔':''));
+    const cls=(k.impLive||k.norLive)?'online':k.pauset?'pauset':'';
+    return '<tr class="'+cls+'">'+
+      '<td class="c-kort"><div class="kort-topp"><span class="kort-navn">'+esc(k.navn)+'</span>'+statusCelle(k)+advarsel+'</div>'+
+        '<div class="kort-meta">'+esc(meta.join(' · ')||'—')+'</div>'+slektCelle(k)+'</td>'+
+      '<td class="c-oko num" data-label="Økonomi">'+okoCelle(k)+'</td>'+
+      '<td class="c-maal" data-label="Mål · Byer">'+maalCelle(k)+'</td>'+
+      '<td class="c-resp" data-label="Respekt · Tributt">'+respCelle(k)+'</td>'+
+      '<td class="c-jobb" data-label="Gjengjobb">'+jobbCelle(k)+'</td>'+
+      '<td class="c-kamp" data-label="Gatekamp · Løkka">'+kampCelle(k)+'</td>'+
+      '<td class="c-styr" data-label="Styring"><div class="styr-grid">'+
+        '<button type="button" class="styrknapp" data-logginn="'+esc(k.kode)+'" aria-label="Logg inn på '+esc(k.navn)+'">Logg inn</button>'+
+        '<button type="button" class="styrknapp fare" data-overta="'+esc(k.kode)+'" data-navn="'+esc(k.navn)+'" aria-label="Overta '+esc(k.navn)+'">Overta</button>'+
+        '<button type="button" class="styrknapp" data-pause="'+esc(k.kode)+'" data-pa="'+(k.pauset?'0':'1')+'" aria-label="'+(k.pauset?'Aktiver ':'Pause ')+esc(k.navn)+'">'+(k.pauset?'Fortsett':'Pause')+'</button>'+
+        '<button type="button" class="styrknapp" data-kjor="'+esc(k.kode)+'" aria-label="Kjør '+esc(k.navn)+' nå">Kjør nå</button>'+
+      '</div></td></tr>';
+  }).join('')||'<tr><td colspan="7" class="linje">ingen kort matcher filteret</td></tr>';
+  document.querySelectorAll('#korttab th').forEach(th=>{
+    const kn=th.querySelector('.sort');
+    th.setAttribute('aria-sort',kn&&kn.dataset.k===sortKey?(sortDir===1?'ascending':'descending'):'none');
+  });
 }
+document.querySelectorAll('#korttab .sort').forEach(b=>b.addEventListener('click',()=>{
+  const k=b.dataset.k;
+  if(sortKey===k)sortDir*=-1;else{sortKey=k;sortDir=(k==='navn'?1:-1)}
+  renderKort();
+}));
 $('sortVelg').addEventListener('change',e=>{
   sortKey=e.target.value;
   sortDir=sortKey==='navn'?1:-1;
@@ -1065,14 +1082,15 @@ async function kjorOppgave(kode,oppg,btn){
   const navn=k?k.navn:kode;
   const etikett=oppg==='resp'?'tributt til kassa (Respekt → 3 000)':oppg==='fight'?'gatekamp på Grünerløkka':oppg==='job'?'gjengjobb (til 100 %)':oppg;
   const st=$('styringStatus');
+  const orig=btn.textContent;
   btn.disabled=true;btn.textContent='⏳ starter…';
   st.textContent='Starter '+etikett+' for '+navn+' …';
   try{
     const r=await api('/api/kjor?kort='+encodeURIComponent(kode)+'&jobb='+encodeURIComponent(oppg),{method:'POST'});
-    if(!r.ok)st.textContent='feil ('+navn+'): '+(r.err||'?');
+    if(!r.ok){st.textContent='feil ('+navn+'): '+(r.err||'?');btn.disabled=false;btn.textContent=orig}
     else if(r.startet&&r.startet.length)st.textContent=navn+': startet '+etikett+' på '+r.startet.join('+')+' — oppdaterer straks ferdig.';
-    else st.textContent=navn+': '+(r.merk||(r.hoppet||[]).map(h=>h.slot+' ('+h.grunn+')').join(', ')||'kjører allerede');
-  }catch(e){st.textContent='feil: '+e}
+    else{st.textContent=r.merk||(navn+': '+(r.hoppet||[]).map(h=>h.slot+' ('+h.grunn+')').join(', '));btn.disabled=false;btn.textContent=orig}
+  }catch(e){st.textContent='feil: '+e;btn.disabled=false;btn.textContent=orig}
   setTimeout(oppdater,1200);
 }
 async function fullforManglendeNa(btn){

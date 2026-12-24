@@ -476,14 +476,29 @@ async function kjorKort(kortInn, oppgaveInn = 'tribute,fight,job', stopAtCap = f
   if (!navn) return { ok: false, err: 'kortet finnes ikke i cards.txt' };
   const ut = { ok: true, kort: kort.slice(0, 4), navn, oppgave, startet: [], hoppet: [] };
   const under = manuelle.get(kort) || new Map();
-  // Målrettet oppgave kjører på nor-slotet (lar drift-imp gå i fred); full «Kjør nå» bruker ledige slots
+  const impAktiv = under.has('imp') || await slotKjorer(kort, 'imp');
+  const norAktiv = under.has('nor') || await slotKjorer(kort, 'nor');
+  // Husregel 4: maks 1 aktiv økt per spillerkort — start aldri nor oppå imp eller omvendt!
   const maalrettet = oppgave !== 'tribute,fight,job' || stopAtCap;
-  const slots = maalrettet ? ['nor'] : ['imp', 'nor'];
+  if (maalrettet) {
+    if (impAktiv || norAktiv) {
+      const hva = impAktiv ? 'IMP' : 'NOR';
+      ut.hoppet.push({ slot: hva.toLowerCase(), grunn: 'kjører allerede (' + hva + ' · maks 1 økt per kort)' });
+      ut.merk = navn + ' kjører allerede ' + hva + ' — pause kortet først eller vent til økten er ferdig';
+      return ut;
+    }
+    const s = manuelle.get(kort) || new Map(); s.set('nor', oppgave); manuelle.set(kort, s);
+    kjorSlot(kort, 'nor', navn, oppgave, true, stopAtCap);
+    ut.startet.push('nor');
+    return ut;
+  }
+  const slots = ['imp', 'nor'];
   for (const slot of slots) {
     if (under.has(slot)) { ut.hoppet.push({ slot, grunn: 'kjører allerede (' + under.get(slot) + ')' }); continue }
     if (await slotKjorer(kort, slot)) { ut.hoppet.push({ slot, grunn: 'kjører allerede (drift eller annen økt)' }); continue }
+    if (slot === 'nor' && (impAktiv || ut.startet.includes('imp'))) { ut.hoppet.push({ slot, grunn: 'imp kjører allerede (maks 1 økt per kort)' }); continue }
     const s = manuelle.get(kort) || new Map(); s.set(slot, oppgave); manuelle.set(kort, s);
-    kjorSlot(kort, slot, navn, oppgave, maalrettet, stopAtCap);
+    kjorSlot(kort, slot, navn, oppgave, false, stopAtCap);
     ut.startet.push(slot);
   }
   if (!ut.startet.length) ut.merk = 'slot kjører allerede — prøv igjen straks';
