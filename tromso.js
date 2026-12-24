@@ -73,7 +73,7 @@
     log('home ' + r + (still ? ' (fortsatt nord)' : '')); return 'tr-home ' + r;
   }
   const settleNord = async () => { for (let k = 0; k < 6; k++) { const i = await info2(); if (!i) return; const h = await handle(i); if (h === 'decide') await fallback(i); await wait(500) } };
-  async function goNorth() {
+  async function goNorth(day) {
     await closeAll();
     const opened = await E(() => {
       const b = document.querySelector('#impCard .r[data-i="nord"]') || document.querySelector('#nordLock');
@@ -86,6 +86,11 @@
     if (!(await primary())) { await closeAll(); return null }
     await wait(900);
     const ok = await click('#slip .ngo[data-v="fly"]'); await wait(1500);
+    const noCash = await E(() => /råd til billetten|afford the ticket/i.test(document.querySelector('#slip')?.innerText || ''));
+    if (!ok || noCash) {
+      if (noCash) { STATE.nordNoCashDay = day; await closeAll(); log('north skip: mangler billettpenger'); return null }
+      await closeAll();
+    }
     log('north ' + ok); return ok ? 'tr-north' : null;
   }
   // sell fleinsopp in Oslo (as much as today's demand takes)
@@ -110,15 +115,15 @@
         return await goHome();
       }
       if (t.fs > 0 && !t.away) { const r = await sellSopp(); if (r) return r }
-      if (!t.king && !t.away && !t.block) {
+      if (!t.king && !t.away && !t.block && t.money >= 200000 && STATE.nordNoCashDay !== t.day) {
         // fly north when it is dark (the flight takes 2 days, so from 19 Nov) or to keep taking places
         const fightTime = allSec && (t.dark || (t.month === 10 && t.date >= 19));
         const miss = missing(t);
-        if (fightTime || (!allSec && miss.length === 0)) { const r = await goNorth(); if (r) return r }
+        if (fightTime || (!allSec && miss.length === 0)) { const r = await goNorth(t.day); if (r) return r }
         STATE.trBuy = !allSec && miss.length ? miss : null;
       }
       // autumn: a fleinsopp trip when there is room in the season
-      if (t.soppOn && !t.away && !t.block && t.money > 1e6 && !t.soppDone) { const r = await goNorth(); if (r) return r }
+      if (t.soppOn && !t.away && !t.block && t.money > 1e6 && !t.soppDone && STATE.nordNoCashDay !== t.day) { const r = await goNorth(t.day); if (r) return r }
     }
     return _ma();
   };
