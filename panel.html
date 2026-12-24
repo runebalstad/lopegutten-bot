@@ -28,7 +28,7 @@
 }
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
-body{background:var(--bg);color:var(--te);font:14px/1.5 var(--sans);margin:0;padding:14px;max-width:1280px;margin-inline:auto}
+body{background:var(--bg);color:var(--te);font:14px/1.5 var(--sans);margin:0;padding:14px;max-width:1420px;margin-inline:auto}
 /* SVAK CRT-scanlinje-tekstur (statisk, ikke animasjon) */
 body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:60;
   background:repeating-linear-gradient(to bottom,transparent 0 2px,rgba(0,0,0,.10) 2px 3px)}
@@ -75,26 +75,55 @@ a{color:var(--bl)}
 .tell b{display:block;font:700 19px var(--mono);font-variant-numeric:tabular-nums;color:var(--te)}
 .tell span{color:var(--ma);font-size:11px;font-family:var(--mono)}
 
-/* ===== Tabeller (krim-arkiv-landskabet: mono, streker) ===== */
+/* ===== Tabeller (krim-arkiv-landskabet: mono, streker, 0 horisontal scroll) ===== */
 .scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--ka);border-radius:6px;background:var(--flat)}
+.kortboks{border:1px solid var(--ka);border-radius:6px;background:var(--flat);overflow:hidden}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
-th,td{padding:5px 10px;border-bottom:1px solid var(--ka);text-align:left;white-space:nowrap}
+th,td{padding:6px 8px;border-bottom:1px solid var(--ka);text-align:left;vertical-align:top}
 tbody tr:nth-child(even){background:#0a0f0b}
-th{color:var(--ma);font:600 10.5px var(--mono);text-transform:uppercase;letter-spacing:.1em;border-bottom:1px solid var(--ka2)}
+tbody tr:last-child td{border-bottom:none}
+th{color:var(--ma);font:600 10.5px var(--mono);text-transform:uppercase;letter-spacing:.08em;border-bottom:1px solid var(--ka2);white-space:nowrap}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 td.num{font-family:var(--mono);font-size:12px}
 .num.ok{color:var(--gr)}.num.advar{color:var(--ad)}.num.feil{color:var(--ro)}
-.kol-belop{min-width:10ch}.kol-dag{min-width:7ch}.kol-resp{min-width:14ch}
+#korttab{table-layout:fixed;width:100%}
+#korttab th,#korttab td{overflow-wrap:break-word}
+#korttab .c-kort{width:22%}
+#korttab .c-oko{width:16%;padding-right:16px}
+#korttab .c-maal{width:17%}
+#korttab .c-resp{width:15%}
+#korttab .c-jobb{width:14%}
+#korttab .c-styr{width:16%}
+.kort-topp{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px}
+.kort-navn{font-weight:700;font-size:13px;color:var(--te)}
+.kort-meta{font:10.5px/1.4 var(--mono);color:var(--ma)}
+.oko-hoved{font:700 12.5px var(--mono);color:var(--te)}
+.oko-rad{font:10.5px/1.45 var(--mono);color:var(--ma);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.maal-wrap{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.oppg-wrap{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.oppg-tall{font:600 11.5px var(--mono);font-variant-numeric:tabular-nums}
+.oppg-ok{font:600 10.5px var(--mono);color:var(--gr)}
+.oppg-kjor{font:600 10.5px var(--mono);color:var(--ad)}
+.oppg-knapp{padding:2px 7px;font-size:10.5px;border-radius:3px;line-height:1.35}
+.oppg-knapp.mangler{background:#271e0d;border-color:#8a681c;color:var(--ad)}
+.oppg-knapp.mangler:hover{background:#3a2d12;border-color:var(--ad);color:#fde68a}
+.styr-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.styr-grid .styrknapp{width:100%;padding:3px 5px;font-size:10.5px;text-align:center;white-space:nowrap}
 button.sort{background:none;border:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;
-  padding:3px 2px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+  padding:2px 0;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
 button.sort:hover{color:var(--te)}
 button.sort:after{content:'';font-size:9px}
 th[aria-sort="ascending"] button.sort:after{content:'▲'}
 th[aria-sort="descending"] button.sort:after{content:'▼'}
-.mini{display:block;width:64px;height:5px;margin-top:3px;background:#101812;border:1px solid var(--ka);border-radius:2px;overflow:hidden}
+.mini{display:block;width:100%;max-width:110px;height:5px;background:#101812;border:1px solid var(--ka);border-radius:2px;overflow:hidden}
 .mini i{display:block;height:100%}
 .mini i.ok{background:var(--gr)}.mini i.info{background:var(--bl)}.mini i.advar{background:var(--ad)}.mini i.feil{background:var(--ro)}
 .unders{display:block;font-size:10px;color:var(--ma);font-family:var(--mono)}
+.seksjon-topp{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:22px 0 8px;border-bottom:1px solid var(--ka);padding-bottom:5px}
+.seksjon-topp h2{margin:0;border:none;padding:0}
+.seksjon-knapper{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sortbar{margin-left:auto;display:inline-flex;align-items:center;gap:6px}
+.sortbar select{padding:3px 8px;font-size:11.5px;font-family:var(--mono)}
 
 /* ===== Styring per kort (Kjør nå / Overta) ===== */
 .styr-rad{display:inline-flex;gap:6px;align-items:center}
@@ -108,7 +137,7 @@ details.raabox{margin-top:8px}
 details.raabox summary{cursor:pointer;color:var(--ma);font:11px var(--mono)}
 
 /* ===== Slekt-nedtrekk (egen popup, ren DOM — details/summary er upraktisk i tabellcelle) ===== */
-.slektknapp{padding:2px 8px;font-size:11px;font-family:var(--mono);max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slektknapp{padding:1px 6px;margin-top:3px;font-size:10.5px;font-family:var(--mono);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #slektPop{position:fixed;z-index:80;background:var(--flat2);border:1px solid var(--ka2);border-radius:6px;padding:8px 12px;min-width:220px;max-width:280px;box-shadow:0 6px 18px rgba(0,0,0,.65);font-size:12px}
 #slektPop b{color:var(--gr)}
 #slektPop .srad{display:flex;justify-content:space-between;gap:10px;padding:1px 0}
@@ -201,12 +230,24 @@ pre{background:var(--flat2);border:1px solid var(--ka);border-radius:6px;padding
 mark{background:#271e0d;color:var(--ad);padding:0 2px;border-radius:2px}
 footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px solid var(--ka);padding-top:8px}
 
-/* ===== Mobil ===== */
+/* ===== Mobil og smale skjermer (kortvisning uten horisontal scroll) ===== */
+@media(max-width:960px){
+  #korttab,#korttab tbody{display:block;width:100%}
+  #korttab thead{display:none}
+  #korttab tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px;border-bottom:2px solid var(--ka2);background:var(--flat)}
+  #korttab tbody tr:nth-child(even){background:#0a0f0b}
+  #korttab td{display:block;width:auto!important;padding:0;border:none;text-align:left!important}
+  #korttab td.c-kort,#korttab td.c-maal,#korttab td.c-styr{grid-column:1/-1}
+  #korttab td[data-label]::before{content:attr(data-label);display:block;font:600 9.5px var(--mono);color:var(--ma);text-transform:uppercase;letter-spacing:.08em;margin-bottom:2px}
+  .styr-grid{grid-template-columns:repeat(4,1fr)}
+}
 @media(max-width:700px){
   body{padding:10px}
   .mast{flex-direction:column;align-items:flex-start}
   .stor{font-size:24px}
   .grid2{grid-template-columns:1fr}
+  .styr-grid{grid-template-columns:1fr 1fr}
+  .sortbar{margin-left:0;width:100%}
 }
 /* ===== Redusert bevegelse ===== */
 @media (prefers-reduced-motion:reduce){
@@ -241,29 +282,44 @@ footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px soli
 </section>
 <div class="teller" id=teller aria-label="Dagens tellere"></div>
 
-<h2>Kort og drift <span class="linje" id=driftinfo></span><span style="float:right;margin-top:-4px"><button type="button" class="styrknapp" id="oppdaterNaaBtn" aria-label="Oppdater tabellen nå" style="margin-right:8px">⟳ Oppdater</button><button type="button" class="styrknapp hovedknapp" id="kjorAlleBtn" aria-label="Kjør alle kortene som ikke kjører nå">▶ Kjør alle</button></span></h2>
-<div class="statusbar" id="kortFilter" role="group" aria-label="Filtrer kort etter online/offline">
+<div class="seksjon-topp">
+  <h2>Kort og drift <span class="linje" id=driftinfo></span></h2>
+  <div class="seksjon-knapper">
+    <button type="button" class="styrknapp" id="oppdaterNaaBtn" aria-label="Oppdater tabellen nå">⟳ Oppdater</button>
+    <button type="button" class="styrknapp oppg-knapp mangler" id="fullforAlleBtn" aria-label="Fullfør manglende respekt og jobb på uferdige kort">⚔ Fullfør manglende</button>
+    <button type="button" class="styrknapp hovedknapp" id="kjorAlleBtn" aria-label="Kjør alle kortene som ikke kjører nå">▶ Kjør alle</button>
+  </div>
+</div>
+<div class="statusbar" id="kortFilter" role="group" aria-label="Filtrer kort">
   <button type="button" class="filterknapp" data-flt="alle" aria-pressed="true">Alle</button>
   <button type="button" class="filterknapp" data-flt="online" aria-pressed="false">● Online</button>
   <button type="button" class="filterknapp" data-flt="offline" aria-pressed="false">○ Offline</button>
+  <button type="button" class="filterknapp" data-flt="uferdig" aria-pressed="false">⚠ Uferdig</button>
   <button type="button" class="filterknapp" data-flt="pauset" aria-pressed="false">⏸ Pauset</button>
+  <span class="sortbar">
+    <label for="sortVelg" class="linje">Sorter:</label>
+    <select id="sortVelg" aria-label="Sorter tabellen etter">
+      <option value="navn">Navn</option>
+      <option value="live">Status (online først)</option>
+      <option value="penger">Penger på hånden</option>
+      <option value="zurich">Zürich</option>
+      <option value="dag">Spill-dag</option>
+      <option value="resp">Respekt i dag</option>
+      <option value="jobb">Jobb %</option>
+      <option value="ach">ACH</option>
+    </select>
+    <button type="button" class="styrknapp" id="sortRetnBtn" aria-label="Bytt sorteringsretning" title="Bytt stigende/synkende">▲</button>
+  </span>
 </div>
-<div class="scrollx">
+<div class="kortboks">
 <table id=korttab>
 <thead><tr>
-<th scope="col" id="th-navn"><button class="sort" data-k="navn" aria-label="Sorter etter kortnavn">Kort</button></th>
-<th scope="col" id="th-status"><button class="sort" data-k="live" aria-label="Sorter etter online/offline">Status</button></th>
-<th scope="col" class="num kol-dag" id="th-dag"><button class="sort" data-k="dag" aria-label="Sorter etter spill-dag">Spill-dag</button></th>
-<th scope="col" class="num kol-belop" id="th-penger"><button class="sort" data-k="penger" aria-label="Sorter etter penger på hånden">Penger på hånden</button></th>
-<th scope="col" id="th-rank"><button class="sort" data-k="rank" aria-label="Sorter etter rank">Rank</button></th>
-<th scope="col" id="th-zurich"><button class="sort" data-k="zurich" aria-label="Sorter etter Zürich-saldo">Zürich</button></th>
-<th scope="col" id="th-stv">Stavanger</th>
-<th scope="col" id="th-maal">Mål / Status</th>
-<th scope="col" id="th-slekt">Slekt</th>
-<th scope="col" class="num kol-resp" id="th-resp"><button class="sort" data-k="resp" aria-label="Sorter etter respekt i dag">Respekt i dag</button></th>
-<th scope="col" id="th-jobb"><button class="sort" data-k="jobb" aria-label="Sorter etter jobbprosent">Jobb</button></th>
-<th scope="col" class="num" id="th-ach"><button class="sort" data-k="ach" aria-label="Sorter etter ach">ACH</button></th>
-<th scope="col" id="th-styring">Styring</th>
+<th scope="col" class="c-kort" id="th-navn"><button class="sort" data-k="navn" aria-label="Sorter etter kortnavn">Kort · Status</button></th>
+<th scope="col" class="c-oko num" id="th-penger"><button class="sort" data-k="penger" aria-label="Sorter etter penger">Økonomi</button></th>
+<th scope="col" class="c-maal" id="th-maal">Mål · Byer</th>
+<th scope="col" class="c-resp" id="th-resp"><button class="sort" data-k="resp" aria-label="Sorter etter respekt i dag">Respekt i dag</button></th>
+<th scope="col" class="c-jobb" id="th-jobb"><button class="sort" data-k="jobb" aria-label="Sorter etter jobbprosent">Gjengjobb</button></th>
+<th scope="col" class="c-styr" id="th-styring">Styring</th>
 </tr></thead><tbody></tbody>
 </table>
 </div>
@@ -526,27 +582,79 @@ async function oppdater(){
   if(valgt)visLogg();
 }
 
-/* ---------- korttabell ---------- */
+/* ---------- korttabell (kompakt 6-kolonners, 0 horisontal scroll, 1-klikks kamp/jobb) ---------- */
 function jobbPct(k){return k.jobb?Math.min(100,Math.round(100*k.jobb.prog/(k.jobb.target||1))):null}
-/* Farge-status: grønn = maks (100 %), gul = >60 %, rød = under 60 % (av tak / mål). */
 function fargePct(p){return p>=100?'ok':p>60?'advar':'feil'}
+function erKampUferdig(k){return k.cap!=null?(k.resp||0)<k.cap:true}
+function erJobbUferdig(k){
+  if(!k.jobb)return false;
+  const jp=jobbPct(k);
+  if(k.jobb.done||jp>=100)return false;
+  if(k.jobb.perDay&&(k.jobb.myToday||0)>=k.jobb.perDay)return false;
+  return true;
+}
+function harAktivOppg(k,type){return (k.manuell||[]).some(o=>o.split(',').includes(type))}
 function respCelle(k){
-  if(k.cap==null&&k.resp==null)return '<span class="muted">—</span>';
+  const kjorer=harAktivOppg(k,'fight');
+  const uferdig=erKampUferdig(k);
   const p=k.cap?Math.min(100,Math.round(100*(k.resp||0)/k.cap)):0;
-  const bar='<span class="mini" aria-hidden="true"><i class="'+fargePct(p)+'" style="width:'+p+'%"></i></span>';
-  return esc(fmtFull(k.resp))+' / '+fmtFull(k.cap)+bar;
+  let h='<div class="oppg-wrap">';
+  if(k.cap==null&&k.resp==null){
+    h+='<span class="oppg-tall muted">0 / 3 000 ?</span>';
+  }else{
+    h+='<span class="oppg-tall num '+fargePct(p)+'">'+esc(fmtFull(k.resp))+' / '+fmtFull(k.cap)+'</span>';
+    h+='<span class="mini" aria-hidden="true"><i class="'+fargePct(p)+'" style="width:'+p+'%"></i></span>';
+  }
+  if(kjorer){
+    h+='<span class="oppg-kjor">⏳ Kamp kjører…</span>';
+  }else if(uferdig){
+    const cls=k.cap!=null?'oppg-knapp mangler':'oppg-knapp';
+    h+='<button type="button" class="styrknapp '+cls+'" data-oppg="fight" data-kort="'+esc(k.kode)+'" aria-label="Fullfør respekt i dag (kamp) for '+esc(k.navn)+'">⚔ Ta kamp</button>';
+  }else{
+    h+='<span class="oppg-ok">✔ Fullført</span>';
+  }
+  return h+'</div>';
 }
 function jobbTittel(k){
-  if(!k.jobb)return '';
+  if(!k.jobb)return 'Ingen jobb-data ennå i dag';
   const jp=jobbPct(k);
-  let t='Ukas gjengjobb — felles gjengmål ('+k.jobb.kind+'). '+jp+' % = gjengens '+fmtKort(k.jobb.prog)+' av '+fmtKort(k.jobb.target)+'.';
-  if(k.jobb.perDay)t+=' Dette kortet denne økten: '+fmtKort(k.jobb.myToday)+' av daglig maks '+fmtKort(k.jobb.perDay)+'.';
+  let t='Ukas gjengjobb ('+k.jobb.kind+'): '+jp+' % ('+fmtKort(k.jobb.prog)+' / '+fmtKort(k.jobb.target)+').';
+  if(k.jobb.perDay)t+=' Kortet i dag: '+fmtKort(k.jobb.myToday)+' / '+fmtKort(k.jobb.perDay)+'.';
   return t;
 }
-function zurichCelle(k){
-  if(k.swiss==null&&k.paaVei==null)return '<span class="muted">—</span>';
-  let h=belop(k.swiss);
-  if(k.paaVei)h+='<span class="unders">+'+fmtKort(k.paaVei)+' på vei</span>';
+function jobbCelle(k){
+  const kjorer=harAktivOppg(k,'job');
+  const jp=jobbPct(k);
+  const uferdig=erJobbUferdig(k);
+  const dagskvote=!!(k.jobb&&k.jobb.perDay&&(k.jobb.myToday||0)>=k.jobb.perDay);
+  let h='<div class="oppg-wrap" title="'+esc(jobbTittel(k))+'">';
+  if(k.jobb){
+    h+='<span class="oppg-tall">'+esc(k.jobb.kind)+' <span class="num '+fargePct(jp)+'">'+jp+'\u00a0%</span></span>';
+    h+='<span class="mini" aria-hidden="true"><i class="'+fargePct(jp)+'" style="width:'+jp+'%"></i></span>';
+  }else{
+    h+='<span class="oppg-tall muted">—</span>';
+  }
+  if(kjorer){
+    h+='<span class="oppg-kjor">⏳ Jobb kjører…</span>';
+  }else if(uferdig){
+    h+='<button type="button" class="styrknapp oppg-knapp mangler" data-oppg="job" data-kort="'+esc(k.kode)+'" aria-label="Fullfør gjengjobb for '+esc(k.navn)+'">▶ Gjør jobb</button>';
+  }else if(!k.jobb){
+    h+='<button type="button" class="styrknapp oppg-knapp" data-oppg="job" data-kort="'+esc(k.kode)+'" aria-label="Kjør gjengjobb for '+esc(k.navn)+'">▶ Kjør jobb</button>';
+  }else{
+    h+='<span class="oppg-ok">'+(jp>=100||k.jobb.done?'✔ 100 %':dagskvote?'✔ Dagskvote':'✔ Ferdig')+'</span>';
+  }
+  return h+'</div>';
+}
+function okoCelle(k){
+  let h='<div class="oko-hoved">'+belop(k.penger)+'</div>';
+  const zTxt=k.swiss!=null?fmtKort(k.swiss)+(k.paaVei?' (+'+fmtKort(k.paaVei)+')':''):'—';
+  h+='<div class="oko-rad" title="Zürich-saldo">Zür: '+esc(zTxt)+'</div>';
+  let stv='—';
+  if(k.stv&&k.stv.done)stv='✔'+(k.stv.val?' '+fmtKort(k.stv.val):'');
+  else if(k.stv&&k.stv.val)stv=fmtKort(k.stv.val);
+  else if(k.stv&&k.stv.mis)stv='mis '+(k.stv.mis|0);
+  else if(k.stvTxt)stv=k.stvTxt.slice(0,16);
+  h+='<div class="oko-rad" title="Stavanger">Stv: <span class="'+(k.stv&&k.stv.done?'num ok':'')+'">'+esc(stv)+'</span></div>';
   return h;
 }
 function maalCelle(k){
@@ -560,40 +668,38 @@ function maalCelle(k){
   if(im.bg)b.push('<span class="maalchip" title="Bergen er din">⚓</span>');
   if(im.trm)b.push('<span class="maalchip" title="Nordens konge">❄</span>');
   if(im.sp&&im.sp.open)b.push('<span class="maalchip" title="Spania'+(im.sp.sub?' + ubåt':'')+'">☀'+(im.sp.sub?'⚓':'')+'</span>');
-  return b.join('');
-}
-function stvCelle(k){
-  if(k.stv&&k.stv.done)return '<span class="pill ok" title="Stavanger-fullført (oljebaron)">✔'+(k.stv.val?' '+fmtKort(k.stv.val):'')+'</span>';
-  if(k.stv&&k.stv.val)return '<span class="linje" title="Stavanger verdi">'+fmtKort(k.stv.val)+'</span>';
-  if(k.stv&&k.stv.mis)return '<span class="pill advar" title="Stavanger: '+k.stv.mis+' mistanke">mis '+(k.stv.mis|0)+'</span>';
-  if(k.stvTxt)return '<span class="linje" title="'+esc(k.stvTxt)+'">'+esc(k.stvTxt.slice(0,22))+'</span>';
-  return '<span class="muted">—</span>';
+  if(k.slukt)b.push('<span class="maalchip advar" title="SLUKT: siste spilleår">slutt</span>');
+  return '<div class="maal-wrap">'+b.join('')+'</div>';
 }
 function slektCelle(k){
-  if(!k.slekt)return '<span class="muted">—</span>';
-  const nick=k.slekt.nick||k.slekt.fig||'(navnløs figur)';
+  if(!k.slekt)return '';
+  const nick=k.slekt.nick||k.slekt.fig||'(navnløs)';
   return '<button type="button" class="slektknapp" data-kort="'+esc(k.kode)+'" aria-haspopup="dialog" aria-expanded="false" title="Slekt-detaljer for '+esc(k.navn)+'">👤 '+esc(nick)+'</button>';
 }
 function statusCelle(k){
   if(k.impLive||k.norLive){
     const sl=(k.impLive?'IMP':'')+(k.impLive&&k.norLive?'+':'')+(k.norLive?'NOR':'');
-    return '<span class="stpill on" title="Kjører live nå ('+sl+')">● ONLINE '+sl+'</span>';
+    return '<span class="stpill on" title="Kjører live nå ('+sl+')">● '+sl+'</span>';
   }
-  if(k.pauset)return '<span class="stpill paus" title="Pauset av deg — botene hopper over kortet">⏸ PAUSET</span>';
-  return '<span class="stpill off" title="Ingen økt kjører nå">○ OFFLINE</span>';
+  if(k.pauset)return '<span class="stpill paus" title="Pauset av deg — botene hopper over kortet">⏸ PAUSE</span>';
+  return '<span class="stpill off" title="Ingen økt kjører nå">○ OFF</span>';
 }
 function renderKort(){
   const antOn=sistKort.filter(k=>k.impLive||k.norLive).length;
   const antPaus=sistKort.filter(k=>k.pauset).length;
   const antOff=sistKort.filter(k=>!k.impLive&&!k.norLive&&!k.pauset).length;
-  const tellere={alle:'Alle ('+sistKort.length+')',online:'● Online ('+antOn+')',offline:'○ Offline ('+antOff+')',pauset:'⏸ Pauset ('+antPaus+')'};
+  const antUferd=sistKort.filter(k=>!k.pauset&&(erKampUferdig(k)||erJobbUferdig(k))).length;
+  const tellere={alle:'Alle ('+sistKort.length+')',online:'● Online ('+antOn+')',offline:'○ Offline ('+antOff+')',uferdig:'⚠ Uferdig ('+antUferd+')',pauset:'⏸ Pauset ('+antPaus+')'};
   document.querySelectorAll('#kortFilter .filterknapp').forEach(b=>{
     b.textContent=tellere[b.dataset.flt]||b.textContent;
     b.setAttribute('aria-pressed',String(b.dataset.flt===kortFlt));
   });
+  const sv=$('sortVelg');if(sv)sv.value=sortKey;
+  const sr=$('sortRetnBtn');if(sr)sr.textContent=sortDir===1?'▲':'▼';
   const filtrert=sistKort.filter(k=>{
     if(kortFlt==='online')return !!(k.impLive||k.norLive);
     if(kortFlt==='offline')return !k.impLive&&!k.norLive&&!k.pauset;
+    if(kortFlt==='uferdig')return !k.pauset&&(erKampUferdig(k)||erJobbUferdig(k));
     if(kortFlt==='pauset')return !!k.pauset;
     return true;
   });
@@ -602,32 +708,32 @@ function renderKort(){
       if(sortKey==='live')return (k.impLive||k.norLive)?2:(k.pauset?1:0);
       if(sortKey==='jobb')return jobbPct(k)??-1;
       if(sortKey==='resp')return k.resp??-1;
-      if(sortKey==='zurich')return (k.swiss??-1)+((k.paaVei??0)/1000); // saldo + paaVei som sekundærnøkkel
+      if(sortKey==='zurich')return (k.swiss??-1)+((k.paaVei??0)/1000);
       const v=k[sortKey];return v==null?-1:v;
     };
     const av=hent(a),bv=hent(b);
     return (typeof av==='string'?String(av).localeCompare(String(bv),'nb'):(av<bv?-1:av>bv?1:0))*sortDir;
   });
   document.querySelector('#korttab tbody').innerHTML=kol.map(k=>{
-    const jp=jobbPct(k);
     const advarsel=(k.spawnFeil?' <span class="pill feil" title="'+esc(k.spawnFeilTxt||'spawn-feil')+'">⚠ '+k.spawnFeil+'</span>':'');
-    return '<tr><td>'+esc(k.navn)+advarsel+'</td>'+
-      '<td>'+statusCelle(k)+'</td>'+
-      '<td class="num">'+fmtFull(k.dag)+(k.aar?' <span class="unders">år '+fmtFull(k.aar)+'</span>':'')+'</td>'+
-      '<td class="num kol-belop">'+belop(k.penger)+'</td>'+
-      '<td>'+(k.rank===5?'Gudfar':esc(String(k.rank??'—')))+'</td>'+
-      '<td class="num">'+zurichCelle(k)+'</td>'+
-      '<td>'+stvCelle(k)+'</td>'+
-      '<td>'+maalCelle(k)+'</td>'+
-      '<td>'+slektCelle(k)+(k.slukt?' <span class="unders" title="SLUKT: siste spilleår — ingen nye Zürich-innbetalinger">slutt</span>':'')+'</td>'+
-      '<td class="num">'+respCelle(k)+'</td>'+
-      '<td>'+(k.jobb?'<span title="'+esc(jobbTittel(k))+'">'+esc(k.jobb.kind)+' <span class="num '+fargePct(jp)+'">'+jp+'\u00a0%</span><span class="mini" aria-hidden="true"><i class="'+fargePct(jp)+'" style="width:'+jp+'%"></i></span></span>':'<span class="muted">—</span>')+'</td>'+
-      '<td class="num">'+esc(String(k.ach??'—'))+(k.funksjoner?' ✔':'')+'</td>'+
-      '<td><span class="styr-rad"><button type="button" class="styrknapp" data-logginn="'+esc(k.kode)+'" aria-label="Logg inn på '+esc(k.navn)+'">Logg inn</button>'+
-      '<button type="button" class="styrknapp" data-kjor="'+esc(k.kode)+'" aria-label="Kjør '+esc(k.navn)+' nå">Kjør nå</button>'+
-      '<button type="button" class="styrknapp" data-pause="'+esc(k.kode)+'" data-pa="'+(k.pauset?'0':'1')+'" aria-label="'+(k.pauset?'Aktiver ':'Pause ')+esc(k.navn)+'">'+(k.pauset?'Fortsett':'Pause')+'</button>'+
-      '<button type="button" class="styrknapp fare" data-overta="'+esc(k.kode)+'" data-navn="'+esc(k.navn)+'" aria-label="Overta '+esc(k.navn)+'">Overta</button></span></td></tr>';
-  }).join('')||'<tr><td colspan="13" class="linje">ingen kort matcher filteret</td></tr>';
+    const meta=[];
+    if(k.dag!=null)meta.push('Dag '+fmtFull(k.dag)+(k.aar?' ('+k.aar+')':''));
+    if(k.rank!=null)meta.push(k.rank===5?'Gudfar':'R'+k.rank);
+    if(k.ach!=null)meta.push('ACH '+k.ach+(k.funksjoner?'✔':''));
+    return '<tr>'+
+      '<td class="c-kort"><div class="kort-topp"><span class="kort-navn">'+esc(k.navn)+'</span>'+statusCelle(k)+advarsel+'</div>'+
+        '<div class="kort-meta">'+esc(meta.join(' · ')||'—')+'</div>'+slektCelle(k)+'</td>'+
+      '<td class="c-oko num" data-label="Økonomi">'+okoCelle(k)+'</td>'+
+      '<td class="c-maal" data-label="Mål · Byer">'+maalCelle(k)+'</td>'+
+      '<td class="c-resp" data-label="Respekt i dag">'+respCelle(k)+'</td>'+
+      '<td class="c-jobb" data-label="Gjengjobb">'+jobbCelle(k)+'</td>'+
+      '<td class="c-styr" data-label="Styring"><div class="styr-grid">'+
+        '<button type="button" class="styrknapp" data-logginn="'+esc(k.kode)+'" aria-label="Logg inn på '+esc(k.navn)+'">Logg inn</button>'+
+        '<button type="button" class="styrknapp fare" data-overta="'+esc(k.kode)+'" data-navn="'+esc(k.navn)+'" aria-label="Overta '+esc(k.navn)+'">Overta</button>'+
+        '<button type="button" class="styrknapp" data-pause="'+esc(k.kode)+'" data-pa="'+(k.pauset?'0':'1')+'" aria-label="'+(k.pauset?'Aktiver ':'Pause ')+esc(k.navn)+'">'+(k.pauset?'Fortsett':'Pause')+'</button>'+
+        '<button type="button" class="styrknapp" data-kjor="'+esc(k.kode)+'" aria-label="Kjør '+esc(k.navn)+' nå">Kjør nå</button>'+
+      '</div></td></tr>';
+  }).join('')||'<tr><td colspan="6" class="linje">ingen kort matcher filteret</td></tr>';
   document.querySelectorAll('#korttab th').forEach(th=>{
     const kn=th.querySelector('.sort');
     th.setAttribute('aria-sort',kn&&kn.dataset.k===sortKey?(sortDir===1?'ascending':'descending'):'none');
@@ -635,9 +741,15 @@ function renderKort(){
 }
 document.querySelectorAll('#korttab .sort').forEach(b=>b.addEventListener('click',()=>{
   const k=b.dataset.k;
-  if(sortKey===k)sortDir*=-1;else{sortKey=k;sortDir=1}
+  if(sortKey===k)sortDir*=-1;else{sortKey=k;sortDir=(k==='navn'?1:-1)}
   renderKort();
 }));
+$('sortVelg').addEventListener('change',e=>{
+  sortKey=e.target.value;
+  sortDir=sortKey==='navn'?1:-1;
+  renderKort();
+});
+$('sortRetnBtn').addEventListener('click',()=>{sortDir*=-1;renderKort()});
 document.querySelectorAll('#kortFilter .filterknapp').forEach(b=>b.addEventListener('click',()=>{
   kortFlt=b.dataset.flt;
   renderKort();
@@ -892,6 +1004,35 @@ async function kjorAlleNa(btn){
   btn.disabled=false;
 }
 
+/* ---------- 1-klikks målrettet oppgave (⚔ Ta kamp = fight / ▶ Gjør jobb = job) ---------- */
+async function kjorOppgave(kode,oppg,btn){
+  const k=sistKort.find(x=>x.kode===kode);
+  const navn=k?k.navn:kode;
+  const etikett=oppg==='fight'?'kamp (Respekt til 3 000)':oppg==='job'?'gjengjobb (til 100 %)':oppg;
+  const st=$('styringStatus');
+  btn.disabled=true;btn.textContent='⏳ starter…';
+  st.textContent='Starter '+etikett+' for '+navn+' …';
+  try{
+    const r=await api('/api/kjor?kort='+encodeURIComponent(kode)+'&jobb='+encodeURIComponent(oppg),{method:'POST'});
+    if(!r.ok)st.textContent='feil ('+navn+'): '+(r.err||'?');
+    else if(r.startet&&r.startet.length)st.textContent=navn+': startet '+etikett+' på '+r.startet.join('+')+' — oppdaterer tabellen straks ferdig.';
+    else st.textContent=navn+': '+(r.merk||(r.hoppet||[]).map(h=>h.slot+' ('+h.grunn+')').join(', ')||'kjører allerede');
+  }catch(e){st.textContent='feil: '+e}
+  setTimeout(oppdater,1200);
+}
+async function fullforManglendeNa(btn){
+  const st=$('styringStatus');
+  btn.disabled=true;btn.textContent='⏳ starter…';
+  st.textContent='Starter manglende kamp/jobb på uferdige kort …';
+  try{
+    const r=await api('/api/fullfor',{method:'POST'});
+    if(!r.ok)st.textContent='feil: '+(r.err||'?');
+    else st.textContent=r.merk||('Startet '+r.startet+' oppgave(r) på uferdige kort'+(r.hoppet?' ('+r.hoppet+' kjører allerede)':'')+'.');
+  }catch(e){st.textContent='feil: '+e}
+  btn.disabled=false;btn.textContent='⚔ Fullfør manglende';
+  setTimeout(oppdater,1500);
+}
+
 /* ---------- Kjør nå (manuell ekstra kjøring av kort) ---------- */
 async function kjorNa(kode,btn){
   const k=sistKort.find(x=>x.kode===kode);
@@ -970,6 +1111,8 @@ document.addEventListener('click',e=>{
   }else if(!e.target.closest('#slektPop'))slektPopLukk();
 });
 document.addEventListener('click',e=>{
+  const og=e.target.closest('[data-oppg]');
+  if(og)kjorOppgave(og.dataset.kort,og.dataset.oppg,og);
   const li=e.target.closest('[data-logginn]');
   if(li)loggInnAapen(li.dataset.logginn);
   const kj=e.target.closest('[data-kjor]');
@@ -985,6 +1128,7 @@ document.addEventListener('click',e=>{
   const ov=e.target.closest('[data-overta]');
   if(ov)overtaAapen(ov.dataset.overta,ov.dataset.navn);
 });
+$('fullforAlleBtn').addEventListener('click',()=>fullforManglendeNa($('fullforAlleBtn')));
 $('onkelStyrBtn').addEventListener('click',async e=>{
   const b=e.currentTarget, act=b.dataset.act;
   if(!act||!confirm((act==='stopp'?'Stoppe':'Starte')+' Onkel-Akan?'))return;
