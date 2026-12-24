@@ -478,6 +478,17 @@ async function styrPause(kortInn, pa) {
   return { ok: true, kort: p4, pauset: false, msg: p4 + ' aktivert igjen' };
 }
 
+// Hent kortkode på forespørsel for «Logg inn»-modalen (kun autentisert POST, aldri i DOM/HTML/logger)
+function hentKortkode(kortInn) {
+  const p4 = String(kortInn || '').toUpperCase().slice(0, 4);
+  if (!/^[A-Z0-9]{4}$/.test(p4)) return { ok: false, err: 'ugyldig kortprefiks' };
+  const alle = kortFull();
+  const treff = Object.keys(alle).filter(k => k.startsWith(p4));
+  if (treff.length !== 1) return { ok: false, err: 'fant ikke kortet' };
+  const kode = treff[0];
+  return { ok: true, kort: p4, navn: alle[kode], kode, fmt: kode.slice(0, 4) + '-' + kode.slice(4, 8) + '-' + kode.slice(8, 12) };
+}
+
 // ---------- varsler (TO SPILL, CRASH, SPIN-ABORT, NO NORMAL GAME) ----------
 function samleVarsler(d, onk) {
   const ut = [], sett = new Set();
@@ -650,6 +661,11 @@ createServer(async (req, res) => {
     if (sti === '/api/pause' && req.method === 'POST') {
       res.setHeader('content-type', 'application/json; charset=utf-8');
       return res.end(JSON.stringify(await styrPause(u.searchParams.get('kort'), u.searchParams.get('pa') === '1')));
+    }
+    if (sti === '/api/kortkode' && req.method === 'POST') {
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.setHeader('cache-control', 'no-store');
+      return res.end(JSON.stringify(hentKortkode(u.searchParams.get('kort'))));
     }
     if (sti === '/api/kjor' && req.method === 'POST') {
       res.setHeader('content-type', 'application/json; charset=utf-8');

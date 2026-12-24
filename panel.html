@@ -158,6 +158,18 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .maalchip{display:inline-block;padding:1px 5px;margin:0 3px 2px 0;border-radius:2px;font:600 10px var(--mono);background:#0d2418;border:1px solid #1d4d2e;color:var(--gr)}
 .maalchip.av{background:#121a15;border-color:#2a3830;color:var(--ma)}
 .maalchip.advar{background:#271e0d;border-color:#574312;color:var(--ad)}
+.statusbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 8px}
+.filterknapp{padding:3px 10px;font-size:11.5px;border-radius:3px}
+.filterknapp[aria-pressed="true"]{background:#0d2418;border-color:#1d4d2e;color:var(--gr);font-weight:700}
+.stpill{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:3px;border:1px solid;font:700 10.5px var(--mono);white-space:nowrap}
+.stpill.on{color:var(--gr);background:#0d2418;border-color:#1d4d2e}
+.stpill.off{color:var(--ma);background:#101612;border-color:#233028}
+.stpill.paus{color:var(--ad);background:#271e0d;border-color:#574312}
+#logginn{position:fixed;inset:0;background:rgba(3,5,4,.92);z-index:92;display:flex;align-items:center;justify-content:center;padding:14px}
+#logginn[hidden]{display:none}
+.logginn-boks{background:var(--flat);border:1px solid var(--ka2);border-radius:8px;padding:16px;width:min(480px,94vw);display:flex;flex-direction:column;gap:10px}
+.logginn-kode{font:700 20px var(--mono);letter-spacing:.12em;text-align:center;padding:10px;background:#030504;border:1px solid var(--ka2);border-radius:4px;color:var(--gr);user-select:all}
+.logginn-rad{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 
 /* ===== Kassa: tak-måler + sparkline (ren CSS/flex, ingen canvas) ===== */
 .takmaal{height:12px;background:#101812;border:1px solid var(--ka2);border-radius:3px;overflow:hidden;margin-top:8px}
@@ -222,7 +234,7 @@ footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px soli
 
 <!-- HERO: viktigst først og størst -->
 <section class="hero" aria-label="Hovedstatus">
-  <div class="kort"><h3>Drift · 22 kort</h3><div class="hero-rad"><div id=c-drift class=stor><span class="pill dempe">…</span></div><button type="button" id="driftStyrBtn" class="styrknapp" aria-label="Start eller stopp flåte-drift">…</button></div><div class="linje undertekst" id=c-driftsub></div></div>
+  <div class="kort"><h3 id="c-drifttit">Drift</h3><div class="hero-rad"><div id=c-drift class=stor><span class="pill dempe">…</span></div><button type="button" id="driftStyrBtn" class="styrknapp" aria-label="Start eller stopp flåte-drift">…</button></div><div class="linje undertekst" id=c-driftsub></div></div>
   <div class="kort"><h3>Sist syklus</h3><div id=c-syklus class=stor><span class="pill dempe">…</span></div><div class="linje undertekst" id=c-syklussub></div></div>
   <div class="kort"><h3>Gjengkassa</h3><div id=c-kassa class=stor>—</div><div id=c-kassatak></div></div>
   <div class="kort"><h3>Onkel-Akan</h3><div class="hero-rad"><div id=c-onkel class=stor style="font-size:20px">—</div><button type="button" id="onkelStyrBtn" class="styrknapp" aria-label="Start eller stopp Onkel-Akan">…</button></div><div class="linje undertekst" id=c-onkelsub></div></div>
@@ -230,10 +242,17 @@ footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px soli
 <div class="teller" id=teller aria-label="Dagens tellere"></div>
 
 <h2>Kort og drift <span class="linje" id=driftinfo></span><span style="float:right;margin-top:-4px"><button type="button" class="styrknapp" id="oppdaterNaaBtn" aria-label="Oppdater tabellen nå" style="margin-right:8px">⟳ Oppdater</button><button type="button" class="styrknapp hovedknapp" id="kjorAlleBtn" aria-label="Kjør alle kortene som ikke kjører nå">▶ Kjør alle</button></span></h2>
+<div class="statusbar" id="kortFilter" role="group" aria-label="Filtrer kort etter online/offline">
+  <button type="button" class="filterknapp" data-flt="alle" aria-pressed="true">Alle</button>
+  <button type="button" class="filterknapp" data-flt="online" aria-pressed="false">● Online</button>
+  <button type="button" class="filterknapp" data-flt="offline" aria-pressed="false">○ Offline</button>
+  <button type="button" class="filterknapp" data-flt="pauset" aria-pressed="false">⏸ Pauset</button>
+</div>
 <div class="scrollx">
 <table id=korttab>
 <thead><tr>
 <th scope="col" id="th-navn"><button class="sort" data-k="navn" aria-label="Sorter etter kortnavn">Kort</button></th>
+<th scope="col" id="th-status"><button class="sort" data-k="live" aria-label="Sorter etter online/offline">Status</button></th>
 <th scope="col" class="num kol-dag" id="th-dag"><button class="sort" data-k="dag" aria-label="Sorter etter spill-dag">Spill-dag</button></th>
 <th scope="col" class="num kol-belop" id="th-penger"><button class="sort" data-k="penger" aria-label="Sorter etter penger på hånden">Penger på hånden</button></th>
 <th scope="col" id="th-rank"><button class="sort" data-k="rank" aria-label="Sorter etter rank">Rank</button></th>
@@ -293,6 +312,25 @@ footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px soli
 <!-- Slekt-nedtrekk (popup) -->
 <div id="slektPop" hidden role="dialog" aria-label="Slekt-detaljer"></div>
 
+<!-- Logg inn på spillerkort (henter kode på forespørsel via POST, aldri i DOM før klikk) -->
+<div id="logginn" hidden role="dialog" aria-modal="true" aria-label="Logg inn på spillerkort">
+  <div class="logginn-boks">
+    <div class="overta-topp">
+      <b id="liTittel">Logg inn</b>
+      <button type="button" id="liLukk" class="styrknapp" aria-label="Lukk pålogging">lukk (Esc)</button>
+    </div>
+    <div id="liAdvar" class="overta-advar" hidden>⚠ Kortet kjører live nå — pause boten først for å unngå «TO SPILL, ÉN SPILLER».</div>
+    <label class="linje" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="liPauseCb"> Pause boten på dette kortet når jeg logger inn</label>
+    <div id="liKode" class="logginn-kode" aria-label="Kortkode">••••-••••-••••</div>
+    <div class="logginn-rad">
+      <button type="button" id="liAutoBtn" class="styrknapp hovedknapp">Åpne &amp; logg inn (Tampermonkey)</button>
+      <button type="button" id="liKopiBtn" class="styrknapp">Kopier kode</button>
+      <button type="button" id="liAapneBtn" class="styrknapp">Åpne lopegutten.com</button>
+    </div>
+    <div class="linje" id="liStatus" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
 <!-- Overta-modal: stor live-visning med klikk-gjennom -->
 <div id="overta" hidden role="dialog" aria-modal="true" aria-label="Overta økt">
   <div class="overta-boks">
@@ -322,7 +360,7 @@ footer{margin-top:26px;color:var(--ma);font:11px var(--mono);border-top:1px soli
 const key=new URLSearchParams(location.search).get('key')||'';
 const FRP_KR=118100774449166; // FRPs faktiske kasse (verifisert fra g604 live 21.12) — ØBB jager dette
 const $=id=>document.getElementById(id);
-let pauset=false,forrigeSig='',sortKey='navn',sortDir=1,sistKort=[];
+let pauset=false,forrigeSig='',sortKey='navn',sortDir=1,sistKort=[],kortFlt='alle';
 let valgt='',loggFilter='',loggFolg=true,hist=[],sistKassaTid=-1,pulsTid=0;
 let norgesTekst='',toppData=null,toppTid=0,toppAktiv='n600',toppFanerBygd=false;
 
@@ -415,10 +453,14 @@ async function oppdater(){
 
   /* hero: drift */
   const driftAktiv=u.drift==='active';
+  const antKort=(s.kort||[]).length;
+  const antOn=(s.kort||[]).filter(k=>k.impLive||k.norLive).length;
+  const antPaus=(s.kort||[]).filter(k=>k.pauset).length;
+  const antOff=Math.max(0,antKort-antOn-antPaus);
+  $('c-drifttit').textContent='Drift · '+antKort+' kort';
   $('c-drift').innerHTML=pill(driftAktiv?'KJØRER':'STOPPET',driftAktiv?'ok':'feil');
   const dBtn=$('driftStyrBtn');dBtn.textContent=driftAktiv?'Stopp':'Start';dBtn.dataset.act=driftAktiv?'stopp':'start';
-  const liveTxt=(d.impAktive!=null||d.norAktive!=null)?((d.impAktive||0)+' imp · '+(d.norAktive||0)+' nor live · '):'';
-  $('c-driftsub').textContent=liveTxt+'nattjobb: '+(u.natt==='active'?'kjører':'stanset (normalt om dagen)');
+  $('c-driftsub').textContent=antOn+' online · '+antOff+' offline'+(antPaus?' · '+antPaus+' pauset':'')+' ('+(d.impAktive||0)+' imp, '+(d.norAktive||0)+' nor) · nattjobb: '+(u.natt==='active'?'kjører':'stanset');
 
   /* hero: sist syklus */
   const syk=d.cykler&&d.cykler.length?d.cykler[d.cykler.length-1]:'';
@@ -532,9 +574,32 @@ function slektCelle(k){
   const nick=k.slekt.nick||k.slekt.fig||'(navnløs figur)';
   return '<button type="button" class="slektknapp" data-kort="'+esc(k.kode)+'" aria-haspopup="dialog" aria-expanded="false" title="Slekt-detaljer for '+esc(k.navn)+'">👤 '+esc(nick)+'</button>';
 }
+function statusCelle(k){
+  if(k.impLive||k.norLive){
+    const sl=(k.impLive?'IMP':'')+(k.impLive&&k.norLive?'+':'')+(k.norLive?'NOR':'');
+    return '<span class="stpill on" title="Kjører live nå ('+sl+')">● ONLINE '+sl+'</span>';
+  }
+  if(k.pauset)return '<span class="stpill paus" title="Pauset av deg — botene hopper over kortet">⏸ PAUSET</span>';
+  return '<span class="stpill off" title="Ingen økt kjører nå">○ OFFLINE</span>';
+}
 function renderKort(){
-  const kol=sistKort.slice().sort((a,b)=>{
+  const antOn=sistKort.filter(k=>k.impLive||k.norLive).length;
+  const antPaus=sistKort.filter(k=>k.pauset).length;
+  const antOff=sistKort.filter(k=>!k.impLive&&!k.norLive&&!k.pauset).length;
+  const tellere={alle:'Alle ('+sistKort.length+')',online:'● Online ('+antOn+')',offline:'○ Offline ('+antOff+')',pauset:'⏸ Pauset ('+antPaus+')'};
+  document.querySelectorAll('#kortFilter .filterknapp').forEach(b=>{
+    b.textContent=tellere[b.dataset.flt]||b.textContent;
+    b.setAttribute('aria-pressed',String(b.dataset.flt===kortFlt));
+  });
+  const filtrert=sistKort.filter(k=>{
+    if(kortFlt==='online')return !!(k.impLive||k.norLive);
+    if(kortFlt==='offline')return !k.impLive&&!k.norLive&&!k.pauset;
+    if(kortFlt==='pauset')return !!k.pauset;
+    return true;
+  });
+  const kol=filtrert.slice().sort((a,b)=>{
     const hent=k=>{
+      if(sortKey==='live')return (k.impLive||k.norLive)?2:(k.pauset?1:0);
       if(sortKey==='jobb')return jobbPct(k)??-1;
       if(sortKey==='resp')return k.resp??-1;
       if(sortKey==='zurich')return (k.swiss??-1)+((k.paaVei??0)/1000); // saldo + paaVei som sekundærnøkkel
@@ -546,8 +611,8 @@ function renderKort(){
   document.querySelector('#korttab tbody').innerHTML=kol.map(k=>{
     const jp=jobbPct(k);
     const advarsel=(k.spawnFeil?' <span class="pill feil" title="'+esc(k.spawnFeilTxt||'spawn-feil')+'">⚠ '+k.spawnFeil+'</span>':'');
-    const liveBadge=(k.pauset?'<span class="liveprikk paus" title="Pauset — botene hopper over dette kortet">PAUSET</span>':'')+(k.impLive?'<span class="liveprikk" title="Imperiet-økt kjører nå">IMP</span>':'')+(k.norLive?'<span class="liveprikk nor" title="Normal-økt kjører nå">NOR</span>':'');
-    return '<tr><td>'+esc(k.navn)+liveBadge+advarsel+'</td>'+
+    return '<tr><td>'+esc(k.navn)+advarsel+'</td>'+
+      '<td>'+statusCelle(k)+'</td>'+
       '<td class="num">'+fmtFull(k.dag)+(k.aar?' <span class="unders">år '+fmtFull(k.aar)+'</span>':'')+'</td>'+
       '<td class="num kol-belop">'+belop(k.penger)+'</td>'+
       '<td>'+(k.rank===5?'Gudfar':esc(String(k.rank??'—')))+'</td>'+
@@ -558,10 +623,11 @@ function renderKort(){
       '<td class="num">'+respCelle(k)+'</td>'+
       '<td>'+(k.jobb?'<span title="'+esc(jobbTittel(k))+'">'+esc(k.jobb.kind)+' <span class="num '+fargePct(jp)+'">'+jp+'\u00a0%</span><span class="mini" aria-hidden="true"><i class="'+fargePct(jp)+'" style="width:'+jp+'%"></i></span></span>':'<span class="muted">—</span>')+'</td>'+
       '<td class="num">'+esc(String(k.ach??'—'))+(k.funksjoner?' ✔':'')+'</td>'+
-      '<td><span class="styr-rad"><button type="button" class="styrknapp" data-kjor="'+esc(k.kode)+'" aria-label="Kjør '+esc(k.navn)+' nå">Kjør nå</button>'+
+      '<td><span class="styr-rad"><button type="button" class="styrknapp" data-logginn="'+esc(k.kode)+'" aria-label="Logg inn på '+esc(k.navn)+'">Logg inn</button>'+
+      '<button type="button" class="styrknapp" data-kjor="'+esc(k.kode)+'" aria-label="Kjør '+esc(k.navn)+' nå">Kjør nå</button>'+
       '<button type="button" class="styrknapp" data-pause="'+esc(k.kode)+'" data-pa="'+(k.pauset?'0':'1')+'" aria-label="'+(k.pauset?'Aktiver ':'Pause ')+esc(k.navn)+'">'+(k.pauset?'Fortsett':'Pause')+'</button>'+
       '<button type="button" class="styrknapp fare" data-overta="'+esc(k.kode)+'" data-navn="'+esc(k.navn)+'" aria-label="Overta '+esc(k.navn)+'">Overta</button></span></td></tr>';
-  }).join('');
+  }).join('')||'<tr><td colspan="13" class="linje">ingen kort matcher filteret</td></tr>';
   document.querySelectorAll('#korttab th').forEach(th=>{
     const kn=th.querySelector('.sort');
     th.setAttribute('aria-sort',kn&&kn.dataset.k===sortKey?(sortDir===1?'ascending':'descending'):'none');
@@ -572,6 +638,61 @@ document.querySelectorAll('#korttab .sort').forEach(b=>b.addEventListener('click
   if(sortKey===k)sortDir*=-1;else{sortKey=k;sortDir=1}
   renderKort();
 }));
+document.querySelectorAll('#kortFilter .filterknapp').forEach(b=>b.addEventListener('click',()=>{
+  kortFlt=b.dataset.flt;
+  renderKort();
+}));
+
+/* ---------- Logg inn på spillerkort (kode hentes kun ved klikk, tømmes ved lukking) ---------- */
+let liAktiv=null;
+async function loggInnAapen(p4){
+  const k=sistKort.find(x=>x.kode===p4);
+  const erLive=!!(k&&(k.impLive||k.norLive));
+  $('liTittel').textContent='Logg inn: '+(k?k.navn:p4)+' ('+p4+')';
+  $('liAdvar').hidden=!erLive;
+  $('liPauseCb').checked=erLive&&!(k&&k.pauset);
+  $('liKode').textContent='henter …';
+  $('liStatus').textContent='';
+  $('logginn').hidden=false;
+  liAktiv=null;
+  try{
+    const r=await api('/api/kortkode?kort='+encodeURIComponent(p4),{method:'POST'});
+    if(!r.ok){$('liKode').textContent='feil';$('liStatus').textContent=r.err||'kunne ikke hente kode';return}
+    liAktiv=r;
+    $('liKode').textContent=r.fmt;
+  }catch(e){$('liKode').textContent='feil';$('liStatus').textContent=String(e)}
+}
+function loggInnLukk(){
+  if($('logginn').hidden)return;
+  $('logginn').hidden=true;
+  liAktiv=null;
+  $('liKode').textContent='••••-••••-••••';
+  $('liStatus').textContent='';
+}
+async function liPauseOmValgt(){
+  if(!liAktiv||!$('liPauseCb').checked)return;
+  const r=await api('/api/pause?kort='+encodeURIComponent(liAktiv.kort)+'&pa=1',{method:'POST'});
+  if(r&&r.ok){$('liStatus').textContent='Bot pauset for '+liAktiv.navn+' — trygt å spille.';oppdater()}
+}
+$('liAutoBtn').addEventListener('click',async()=>{
+  if(!liAktiv)return;
+  await liPauseOmValgt();
+  window.open('https://lopegutten.com/#lgauto='+liAktiv.kode,'_blank','noopener,noreferrer');
+  $('liStatus').textContent='Åpnet lopegutten.com med auto-pålogging (krever Tampermonkey-skriptet).';
+});
+$('liKopiBtn').addEventListener('click',async()=>{
+  if(!liAktiv)return;
+  await liPauseOmValgt();
+  try{await navigator.clipboard.writeText(liAktiv.fmt);$('liStatus').textContent='Kortkode kopiert! Lim inn i «Har du spillerkort fra før?» på lopegutten.com.'}
+  catch(_){$('liStatus').textContent='Marker og kopier koden over (Ctrl+C).'}
+});
+$('liAapneBtn').addEventListener('click',async()=>{
+  if(!liAktiv)return;
+  await liPauseOmValgt();
+  window.open('https://lopegutten.com/','_blank','noopener,noreferrer');
+});
+$('liLukk').addEventListener('click',loggInnLukk);
+$('logginn').addEventListener('click',e=>{if(e.target===$('logginn'))loggInnLukk()});
 
 /* ---------- kassa: FRP-jakt-måler + sparkline ---------- */
 function kassaVerdi(x){if(!x)return null;const n=Number(String(x.kasse??'').replace(/[\s\u00A0]/g,'').replace(',','.'));return isNaN(n)||!n?null:n}
@@ -849,6 +970,8 @@ document.addEventListener('click',e=>{
   }else if(!e.target.closest('#slektPop'))slektPopLukk();
 });
 document.addEventListener('click',e=>{
+  const li=e.target.closest('[data-logginn]');
+  if(li)loggInnAapen(li.dataset.logginn);
   const kj=e.target.closest('[data-kjor]');
   if(kj)kjorNa(kj.dataset.kjor,kj);
   const pa=e.target.closest('[data-pause]');
@@ -880,7 +1003,7 @@ $('driftStyrBtn').addEventListener('click',async e=>{
 });
 $('kjorAlleBtn').addEventListener('click',()=>kjorAlleNa($('kjorAlleBtn')));
 $('oppdaterNaaBtn').addEventListener('click',async b=>{b.currentTarget.disabled=true;await oppdater();b.currentTarget.disabled=false});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){slektPopLukk();overtaLukk()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){slektPopLukk();overtaLukk();loggInnLukk()}});
 
 oppdPause();oppdater();setInterval(oppdater,5000);
 </script>
