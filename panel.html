@@ -484,8 +484,10 @@ function parseBelop(s){
 async function api(sti,op){
   const url=key?(sti+(sti.includes('?')?'&':'?')+'key='+encodeURIComponent(key)):sti;
   const r=await fetch(url,{credentials:'same-origin',...(op||{})});
-  if(r.status===404)document.body.innerHTML='<h1>feil nøkkel</h1>';
-  return r.json();
+  if(r.status===401||r.status===404&&sti==='/api/status'){document.body.innerHTML='<h1>feil nøkkel</h1>';return {ok:false,err:'ugyldig nøkkel'}}
+  const txt=await r.text();
+  try{return JSON.parse(txt)}
+  catch(_){return {ok:false,err:'HTTP '+r.status+': '+txt.slice(0,120),error:{code:'BAD_RESPONSE',message:txt.slice(0,120)}}}
 }
 
 /* ---------- puls ved ny data ---------- */

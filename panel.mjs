@@ -546,26 +546,67 @@ function proxySkjermGet(sti, res) {
   req2.on('timeout', () => { req2.destroy(); if (!res.headersSent) { res.statusCode = 504; res.end('skjerm timeout') } });
   req2.end();
 }
-const lesBody = req => new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e6) req.destroy() }); req.on('end', () => { try { r(JSON.parse(b || '{}')) } catch (_) { r({}) } }); req.on('error', () => r({})) });
+const lesBody = req => new Promise((resolve, reject) => {
+  let b = '', forStor = false;
+  req.on('data', d => { b += d; if (b.length > 1e6) { forStor = true; req.destroy() } });
+  req.on('end', () => {
+    if (forStor) return reject(Object.assign(new Error('for stor forespørsel'), { status: 413, code: 'PAYLOAD_TOO_LARGE' }));
+    if (!b.trim()) return resolve({});
+    try {
+      const parsed = JSON.parse(b);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return reject(Object.assign(new Error('body må være et JSON-objekt'), { status: 400, code: 'INVALID_JSON' }));
+      }
+      resolve(parsed);
+    } catch (_) {
+      reject(Object.assign(new Error('ugyldig JSON i body'), { status: 400, code: 'INVALID_JSON' }));
+    }
+  });
+  req.on('error', () => reject(Object.assign(new Error('kunne ikke lese body'), { status: 400, code: 'BAD_REQUEST' })));
+});
+const sendJson = (res, status, data) => {
+  res.statusCode = status;
+  res.setHeader('content-type', 'application/json; charset=utf-8');
+  res.setHeader('cache-control', 'no-store');
+  return res.end(JSON.stringify(data));
+};
+const sendErr = (res, status, code, message, details) => sendJson(res, status, {
+  ok: false,
+  err: message,
+  error: details !== undefined ? { code, message, details } : { code, message },
+});
+const sendResult = (res, r, failStatus = 422) => {
+  if (r && r.ok === false) return sendErr(res, r._status || failStatus, r._code || 'REQUEST_FAILED', r.err || 'forespørsel feilet', r.details);
+  return sendJson(res, 200, r);
+};
 
 // ---------- styring: Onkel-Akan, flåte-drift og per-kort pause ----------
+let onkelLaas = false, driftLaas = false;
 async function styrOnkel(start) {
-  const stopFiler = ['STOP-loop', 'STOP-ach', 'STOP-achimp'].map(f => join(ONKEL, f));
-  if (start) {
-    for (const f of stopFiler) try { if (existsSync(f)) unlinkSync(f) } catch (_) {}
-    const lp = await liveProsesser();
-    if (lp.onkelKjorer) return { ok: true, msg: 'Onkel-Akan kjører allerede' };
-    const p = spawn('setsid', [join(ROT, 'akan-loop.sh')], { detached: true, stdio: 'ignore' });
-    p.unref();
-    return { ok: true, msg: 'Onkel-Akan startet' };
-  }
-  for (const f of stopFiler) try { writeFileSync(f, 'panel ' + new Date().toISOString() + '\n') } catch (_) {}
-  await kjor('pkill', ['-TERM', '-f', 'akan-loop\\.sh|onkel/ach-(imp|run)\\.mjs']);
-  return { ok: true, msg: 'Onkel-Akan stoppes rent (SIGTERM + STOP-loop)' };
+  if (onkelLaas) return { ok: false, _status: 409, _code: 'IN_FLIGHT', err: 'Onkel-Akan-styring pågår allerede' };
+  onkelLaas = true;
+  try {
+    const stopFiler = ['STOP-loop', 'STOP-ach', 'STOP-achimp'].map(f => join(ONKEL, f));
+    if (start) {
+      for (const f of stopFiler) try { if (existsSync(f)) unlinkSync(f) } catch (_) {}
+      const lp = await liveProsesser();
+      if (lp.onkelKjorer) return { ok: true, msg: 'Onkel-Akan kjører allerede' };
+      const p = spawn('setsid', [join(ROT, 'akan-loop.sh')], { detached: true, stdio: 'ignore' });
+      p.unref();
+      return { ok: true, msg: 'Onkel-Akan startet' };
+    }
+    for (const f of stopFiler) try { writeFileSync(f, 'panel ' + new Date().toISOString() + '\n') } catch (_) {}
+    await kjor('pkill', ['-TERM', '-f', 'akan-loop\\.sh|onkel/ach-(imp|run)\\.mjs']);
+    return { ok: true, msg: 'Onkel-Akan stoppes rent (SIGTERM + STOP-loop)' };
+  } finally { onkelLaas = false }
 }
 async function styrDrift(start) {
-  const r = await kjor('systemctl', ['--user', start ? 'start' : 'stop', 'gjeng-drift.service']);
-  return { ok: !r.feil, msg: start ? 'Flåte-drift startet' : 'Flåte-drift stoppet', err: r.feil || undefined };
+  if (driftLaas) return { ok: false, _status: 409, _code: 'IN_FLIGHT', err: 'Drift-styring pågår allerede' };
+  driftLaas = true;
+  try {
+    const r = await kjor('systemctl', ['--user', start ? 'start' : 'stop', 'gjeng-drift.service']);
+    return { ok: !r.feil, msg: start ? 'Flåte-drift startet' : 'Flåte-drift stoppet', err: r.feil || undefined };
+  } finally { driftLaas = false }
 }
 async function styrPause(kortInn, pa) {
   const p4 = String(kortInn || '').toUpperCase().slice(0, 4);
@@ -706,8 +747,12 @@ function ok(req, u) {
 
 createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
-  if (!ok(req, u)) { res.statusCode = 404; return res.end('ikke funnet') }
   const sti = u.pathname;
+  const erApi = sti.startsWith('/api/');
+  if (!ok(req, u)) {
+    if (erApi) return sendErr(res, 401, 'UNAUTHORIZED', 'ugyldig eller manglende panelnøkkel');
+    res.statusCode = 404; return res.end('ikke funnet');
+  }
   try {
     if (sti === '/' || sti === '/panel') {
       // Sett HttpOnly-cookie ved ?key= og redirect til ren URL uten nøkkel i adresselinja
@@ -730,70 +775,59 @@ createServer(async (req, res) => {
       if (u.searchParams.get('t')) qs.set('t', u.searchParams.get('t'));
       return proxySkjermGet('/png?' + qs.toString(), res);
     }
-    if (sti === '/api/status') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify(await status()));
-    }
+    if (sti === '/api/status') return sendJson(res, 200, await status());
     if (sti === '/api/logg') {
-      const p = loggfilVedNavn(u.searchParams.get('fil') || '');
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify({ linjer: p ? tailLinjer(p, 60).join('\n') : '(fant ikke loggen)' }));
+      const fil = u.searchParams.get('fil') || '';
+      if (!/^[\w.-]+\.(log|out)$/.test(fil)) return sendErr(res, 422, 'VALIDATION_ERROR', 'ugyldig loggfilnavn');
+      const p = loggfilVedNavn(fil);
+      if (!p) return sendErr(res, 404, 'NOT_FOUND', 'fant ikke loggen');
+      return sendJson(res, 200, { linjer: tailLinjer(p, 60).join('\n') });
     }
-    if (sti === '/api/historikk') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify({ maalinger: kassaHist() }));
-    }
+    if (sti === '/api/historikk') return sendJson(res, 200, { maalinger: kassaHist() });
     if (sti === '/api/kassa' && req.method === 'POST') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify(await maalKassa()));
+      if (kassaKjor) return sendErr(res, 409, 'MEASUREMENT_IN_PROGRESS', 'måling kjører allerede');
+      return sendResult(res, await maalKassa(), 500);
     }
-    if (sti === '/api/topplister') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify(await hentTopplister()));
-    }
-    if (sti === '/api/onkel/start' && req.method === 'POST') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify(await styrOnkel(true)));
-    }
-    if (sti === '/api/onkel/stopp' && req.method === 'POST') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify(await styrOnkel(false)));
-    }
-    if (sti === '/api/drift/start' && req.method === 'POST') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify(await styrDrift(true)));
-    }
-    if (sti === '/api/drift/stopp' && req.method === 'POST') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify(await styrDrift(false)));
-    }
+    if (sti === '/api/topplister') return sendJson(res, 200, await hentTopplister());
+    if (sti === '/api/onkel/start' && req.method === 'POST') return sendResult(res, await styrOnkel(true), 500);
+    if (sti === '/api/onkel/stopp' && req.method === 'POST') return sendResult(res, await styrOnkel(false), 500);
+    if (sti === '/api/drift/start' && req.method === 'POST') return sendResult(res, await styrDrift(true), 500);
+    if (sti === '/api/drift/stopp' && req.method === 'POST') return sendResult(res, await styrDrift(false), 500);
     if (sti === '/api/pause' && req.method === 'POST') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify(await styrPause(u.searchParams.get('kort'), u.searchParams.get('pa') === '1')));
+      const pa = u.searchParams.get('pa');
+      if (pa !== '0' && pa !== '1') return sendErr(res, 422, 'VALIDATION_ERROR', 'parameter «pa» må være 0 eller 1');
+      return sendResult(res, await styrPause(u.searchParams.get('kort'), pa === '1'), 422);
     }
-    if (sti === '/api/kortkode' && req.method === 'POST') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      res.setHeader('cache-control', 'no-store');
-      return res.end(JSON.stringify(hentKortkode(u.searchParams.get('kort'))));
-    }
+    if (sti === '/api/kortkode' && req.method === 'POST') return sendResult(res, hentKortkode(u.searchParams.get('kort')), 404);
     if (sti === '/api/kjor' && req.method === 'POST') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify(await kjorKort((u.searchParams.get('kort') || '').toUpperCase(), u.searchParams.get('jobb') || 'tribute,fight,job')));
+      const jobb = u.searchParams.get('jobb') || 'tribute,fight,job';
+      if (!TILLATT_JOBB.has(jobb)) return sendErr(res, 422, 'VALIDATION_ERROR', 'ugyldig jobb-type', { tillatt: [...TILLATT_JOBB] });
+      return sendResult(res, await kjorKort((u.searchParams.get('kort') || '').toUpperCase(), jobb), 422);
     }
-    if (sti === '/api/fullfor' && req.method === 'POST') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify(await fullforManglende()));
-    }
-    if (sti === '/api/kjoralle' && req.method === 'POST') {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify(await kjorAlle()));
-    }
+    if (sti === '/api/fullfor' && req.method === 'POST') return sendResult(res, await fullforManglende(), 422);
+    if (sti === '/api/kjoralle' && req.method === 'POST') return sendResult(res, await kjorAlle(), 422);
     if ((sti === '/api/klikk' || sti === '/api/tekst') && req.method === 'POST') {
       const b = await lesBody(req);
-      const videre = sti === '/api/klikk' ? '/klikk' : '/tekst';
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(await proxySkjerm(videre, { kort: String(b.kort || ''), slot: String(b.slot || ''), x: Number(b.x), y: Number(b.y), w: Number(b.w), h: Number(b.h), tekst: String(b.tekst || '') }));
+      const kort = String(b.kort || '').toUpperCase();
+      const slot = String(b.slot || '');
+      if (!/^[A-Z0-9]{4}$/.test(kort)) return sendErr(res, 422, 'VALIDATION_ERROR', 'ugyldig kortprefiks');
+      if (slot !== 'imp' && slot !== 'nor') return sendErr(res, 422, 'VALIDATION_ERROR', 'slot må være imp eller nor');
+      if (sti === '/api/klikk') {
+        const x = Number(b.x), y = Number(b.y), w = Number(b.w), h = Number(b.h);
+        if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0 || x < 0 || y < 0) {
+          return sendErr(res, 422, 'VALIDATION_ERROR', 'klikk krever gyldige koordinater (x, y, w, h)');
+        }
+        return sendJson(res, 200, JSON.parse(await proxySkjerm('/klikk', { kort, slot, x, y, w, h })));
+      }
+      const tekst = String(b.tekst || '');
+      if (!tekst || tekst.length > 200) return sendErr(res, 422, 'VALIDATION_ERROR', 'tekst må være 1–200 tegn');
+      return sendJson(res, 200, JSON.parse(await proxySkjerm('/tekst', { kort, slot, tekst })));
     }
+    if (erApi) return sendErr(res, 404, 'NOT_FOUND', 'ukjent api-endepunkt');
     res.statusCode = 404; res.end('ikke funnet');
-  } catch (e) { res.statusCode = 500; res.end('feil: ' + e) }
+  } catch (e) {
+    if (e && e.status && e.code) return sendErr(res, e.status, e.code, e.message);
+    if (erApi) return sendErr(res, 500, 'INTERNAL_ERROR', 'intern serverfeil');
+    res.statusCode = 500; res.end('intern serverfeil');
+  }
 }).listen(PORT, '0.0.0.0', () => console.log('panel på 0.0.0.0:' + PORT + ' (nøkkel i ' + NOKKELFIL + ')'));
