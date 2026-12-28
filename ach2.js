@@ -95,6 +95,7 @@ async function legacyPick() {
   return null;
 }
 let ENDGAME = false;
+/* eslint-disable lg/bare-i-spillet -- S finnes ikke i Node, så denne returnerer alltid null. Må testes i spillet før den slås på. */
 async function endgameStep(inf) {
   if (typeof S === 'undefined' || !S || S.day < 3650 || S.over) { ENDGAME = false; return null }
   if (!ENDGAME) { ENDGAME = true; say('ENDGAME: ' + inf.title.slice(0, 50)) }
@@ -115,6 +116,7 @@ async function endgameStep(inf) {
   if (c && c !== 'ingen knapp') { say('endgame: ' + c); return 'endgame ' + c }
   return null;
 }
+/* eslint-enable lg/bare-i-spillet */
 async function rnDialog(inf) {
   { const k = inf.title + '|' + inf.btns.map(b => b.t).join(','); if (k !== rnLast) { rnLast = k; say('ran-dialog: ' + inf.title.slice(0, 60) + ' [' + inf.btns.map(b => b.t + (b.dis ? '(av)' : '')).join(' / ').slice(0, 120) + ']') } }
   // SPINELEN: klikk via rammeverkets clickIdx (inf.btns er live snapshot) — direkte selectorer feiler
@@ -429,8 +431,8 @@ async function ktsDialog(inf) {
     if (/OSLO → KRISTIANSAND/.test(t)) {
       const ok = await X(() => { const b = [...document.querySelectorAll('#slip .ktsrt')].find(x => x.dataset.v === 'fly') || document.querySelector('#slip .ktsrt'); if (b) { b.click(); return true } return false });
       if (ok) { // SJEFA OVERTAR: Kristiansand tas manuelt — stopp hele kjeden her
-        try { require('fs').writeFileSync('/home/rune/.local/share/lopegutten-bot/onkel/STOP-ach', 'kts handed over at ' + new Date().toISOString()) } catch (_) {}
-        say('K-TOWN: OVERLATER KRISTIANSAND TIL SJEFA — kjeden stopper. Dag ' + (S.day | 0));
+        try { process.getBuiltinModule('fs').writeFileSync(process.env.HOME + '/.local/share/lopegutten-bot/onkel/STOP-ach', 'kts handed over at ' + new Date().toISOString()) } catch (_) {}
+        say('K-TOWN: OVERLATER KRISTIANSAND TIL SJEFA — kjeden stopper. Dag ' + (st.day | 0));
         setTimeout(() => process.exit(7), 1200);
         return 'kts-overlevert';
       }
