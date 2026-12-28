@@ -44,7 +44,7 @@ globalThis.browser = { tab: () => tab }; globalThis.print = () => {}; globalThis
 globalThis.EX_SAY = s => say(s);
 globalThis.say = say; // extra.js kaller say() direkte enkelte steder
 globalThis.EX_CFG = { deposit: false, stvTak: Number(process.env.LG_STV_TAK || 40.85e9) }; // pengene blir på hånden; stv-tak = rett bak Onkel (regler)
-for (const f of ['bot.js', 'bergen.js', 'tromso.js', 'extra.js', 'ach3.js']) (0, eval)(readFileSync('/home/ai/src/lopegutten-bot/' + f, 'utf8')); // ach3 = Stavanger-grinden (olje-pengene; stopper utbygging ved 3,2 mrd — under Onkel på stv-lista)
+for (const f of ['bot.js', 'bergen.js', 'tromso.js', 'extra.js', 'ach3.js', 'kvi.js']) (0, eval)(readFileSync('/home/ai/src/lopegutten-bot/' + f, 'utf8')); // kvi = Kvinesdal-serverlag (gjengkampen om bygda)
 globalThis.COAST = false; globalThis.LATE_TRADE = true; globalThis.TRIBUTE = false;
 globalThis.endgameStep = async () => null;
 
@@ -324,9 +324,31 @@ async function pump() {
   if (r && (r.betalt > 0 || r.feil || r.tom)) say('PUMP', r);
 }
 
+// ---- NYTT I SPILLET: daglig lesing av spillets nyhetsliste (NYTT, Tekst-TV 199) —
+// nye poster logges og lagres i gjeng-status.json så panelet viser dem.
+const NYFIL = `${D}/nytt-sett.json`;
+async function nyttSjekk() {
+  try {
+    const n = await page.evaluate(() => { try { return (typeof NYTT !== 'undefined' ? NYTT : []).slice(0, 12).map(x => [x[0], x[1]]) } catch (_) { return null } });
+    if (!n || !n.length) return;
+    let sett = {}; try { sett = JSON.parse(readFileSync(NYFIL, 'utf8')) } catch (_) {}
+    if (n[0][0] <= (sett.sist || '')) return;
+    for (const x of [...n].reverse()) if (x[0] > (sett.sist || '')) say('NYTT I SPILLET', x[0], x[1]);
+    sett = { sist: n[0][0], tittel: n[0][1], at: Date.now() };
+    writeFileSync(NYFIL, JSON.stringify(sett));
+    const SF = `${D}/gjeng-status.json`;
+    let g = {}; try { g = JSON.parse(readFileSync(SF, 'utf8')) } catch (_) {}
+    g.nytt = { sist: sett.sist, tittel: sett.tittel, at: sett.at };
+    writeFileSync(SF, JSON.stringify(g));
+  } catch (e) { say('nytt-feil', String(e).slice(0, 60)) }
+}
+
 let sistPump = 0;
 while (Date.now() < stopAt && !stopping) {
   if (existsSync(PAUSEFIL)) { say('PAUSET fra panel — lagrer og avslutter rent'); break }
+  if (!globalThis.__nyttDag || globalThis.__nyttDag !== new Date().toDateString()) { globalThis.__nyttDag = new Date().toDateString(); await nyttSjekk() }
+  try { await globalThis.kviTick() } catch (_) {} // Kvinesdal: vakt/angrep (selv-begrenset, 1/h)
+  try { await globalThis.kviGrind() } catch (_) {} // Kvinesdal: ett grind-steg per time (jobber/ordfører/klubb/brygg/løpet)
   if (Date.now() - (globalThis.LASTPUSH || 0) > 10 * 60000) { globalThis.LASTPUSH = Date.now(); await page.evaluate(async () => { try { if (S && !S.over) { saveGame(); await skyPush('saveI') } } catch (e) {} }) }
   if (Date.now() - sistPump > 12 * 60000) { sistPump = Date.now(); try { await pump() } catch (e) { say('pump-feil', String(e).slice(0, 60)) } }
   const rr = await globalThis.run(120, null).catch(e => ({ stop: 'err', msg: String(e).slice(0, 80) }));
