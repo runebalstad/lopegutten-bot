@@ -1,6 +1,6 @@
 // Tromsø mode (Imperiet only): carry the goods the place jobs ask for, fly north, do the jobs in
 // Havna, Storgata and Tromsdalen (and hire Kasse-Roger's lads), go home when nothing is left to do,
-// and fight Jølle at the grill once all three places are secured and the polar night has come.
+// and fight Jølle at the grill once all three places are secured (25.12: ikke lenger vent på mørketida).
 // Load after bot.js. Everything goes through the game's own buttons.
 {
   const E = (fn, arg) => tab.evaluate(fn, arg);
@@ -117,7 +117,8 @@
       if (t.fs > 0 && !t.away) { const r = await sellSopp(); if (r) return r }
       if (!t.king && !t.away && !t.block && t.money >= 200000 && STATE.nordNoCashDay !== t.day) {
         // fly north when it is dark (the flight takes 2 days, so from 19 Nov) or to keep taking places
-        const fightTime = allSec && (t.dark || (t.month === 10 && t.date >= 19));
+        // 25.12-oppdateringen: Jølle kan utfordres når som helst — ingen mørketids-vent lenger.
+        const fightTime = allSec;
         const miss = missing(t);
         if (fightTime || (!allSec && miss.length === 0)) { const r = await goNorth(t.day); if (r) return r }
         STATE.trBuy = !allSec && miss.length ? miss : null;
