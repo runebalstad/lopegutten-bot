@@ -131,7 +131,7 @@
     const verdi = Math.round(+$('subMakt').value || 0); if (!verdi) { vis('Skriv en maktverdi.', true); return }
     if (g.S.godUsed && !confirm('Lagringen er god-flagget (S.godUsed) — serveren AVSLÅR. Send likevel?')) return;
     if (!confirm(`600 Makt: send ${kr(verdi)}?`)) return;
-    const r = await api('submit.php', { pid: g.pid, gid: g.gid, name: g.navn, makt: verdi, rank: g.S.rankIdx | 0, dist: Object.keys(g.S.dist || {}).length, bad: 7, year: år(g.S.day), ts: Date.now(), end: år(g.S.day), god: !!g.S.godUsed, st: månedSt(), gv: 2, key: g.key });
+    const r = await api('submit.php', { pid: g.pid, gid: g.gid, name: g.navn, makt: verdi, rank: g.S.rankIdx | 0, dist: Object.keys(g.S.dist || {}).length, bad: 7, year: år(g.S.day), ts: Date.now(), end: år(g.S.day), god: !!g.S.godUsed, st: g.S.realStart || månedSt(), days: g.S.day | 0, gv: 2, key: g.key });
     vis(r); ukeInfo().catch(() => { });
   };
 
@@ -150,7 +150,7 @@
     if (!u || !u.wk) { vis('Fant ikke gjeldende uke (uke.php).', true); return }
     const verdi = Math.round(+$('subUke').value || 0); if (!verdi) { vis('Skriv en ukegevinst.', true); return }
     if (!confirm(`603 Ukens Oslo: send ${kr(verdi)} for ${u.wk}?`)) return;
-    const r = await api('submit.php', { pid: g.pid, gid: g.gid, name: g.navn, makt: verdi, rank: g.S.rankIdx | 0, dist: Object.keys(g.S.dist || {}).length, bad: 7, year: år(g.S.day), ts: Date.now(), end: år(g.S.day), god: !!g.S.godUsed, st: månedSt(), days: g.S.day | 0, wk: u.wk, gv: 2, key: g.key });
+    const r = await api('submit.php', { pid: g.pid, gid: g.gid, name: g.navn, makt: verdi, rank: g.S.rankIdx | 0, dist: Object.keys(g.S.dist || {}).length, bad: 7, year: år(g.S.day), ts: Date.now(), end: år(g.S.day), god: !!g.S.godUsed, st: g.S.realStart || månedSt(), days: g.S.day | 0, wk: u.wk, gv: 2, key: g.key });
     if (r && r.ok) { ukeLukketMelding = ''; vis(r); }
     else if (r && /week_over/i.test(JSON.stringify(r))) { ukeLukketMelding = 'uken tar ikke imot'; vis('Uken er LUKKET for innsending (serveren: week_over). Ukens Oslo åpner når neste uke starter — fylles automatisk av uke-vakten. Lese-knappen «603» viser lista.', true); }
     else if (r && /slow/i.test(JSON.stringify(r))) vis('Avslått: for liten forbedring (serveren krever en viss margin oppover).', true);
