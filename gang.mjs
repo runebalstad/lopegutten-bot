@@ -3,7 +3,7 @@
 // Usage: LG_CARD=XXXXXXXXXXXX node gang.mjs [prot,tribute,fight,job] [chunk]
 // Each card gets its own browser profile, so several cards can run in parallel.
 import puppeteer from 'puppeteer-core';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -452,8 +452,45 @@ if (STEPS.has('tribute')) {
   stWrite();
 }
 
+// ---- fight-gate: én gatekamp om gangen på tvers av kort + min. avstand mellom dem.
+// Nattflåten nådde fight-steget samtidig (26.–27.12: alle kort fikk HTTP 429 «Fikk ikke
+// kontakt med Kampen om Oslo»). Kampen blir ikke brukt på 429 (left forblir 1), så vi
+// prøver igjen med backoff. LG_FIGHT_SPREAD=0 slår av hele gaten.
+const FIGHTLOCK = process.env.LG_FIGHT_LOCK || join(dirname(STATUSFIL), 'gang-fight-lock');
+const FIGHTGAP = Number(process.env.LG_FIGHT_GAP || 60) * 1000;  // min. millisekunder mellom kampslipp
+const FIGHTRETRY = Number(process.env.LG_FIGHT_429_TRIES || 3);  // ekstra forsøk på 429 (45s/90s/180s)
+const fightGate = async () => {
+  const release = async () => {
+    try { writeFileSync(FIGHTLOCK + '-sist', String(Date.now())) } catch (_) {}
+    try { rmSync(FIGHTLOCK, { recursive: true, force: true }) } catch (_) {}
+  };
+  if (Number(process.env.LG_FIGHT_SPREAD || 1) === 0) return async () => {};
+  for (;;) {
+    try { mkdirSync(FIGHTLOCK); writeFileSync(join(FIGHTLOCK, 'owner'), String(process.pid)); break }
+    catch (_) {
+      let stale = true;
+      try {
+        const st = statSync(FIGHTLOCK);
+        let owner = 0; try { owner = Number(readFileSync(join(FIGHTLOCK, 'owner'), 'utf8').trim()) } catch (_) {}
+        if (owner) { try { process.kill(owner, 0); stale = Date.now() - st.mtimeMs > 15 * 60e3 } catch (_) { stale = true } }
+        else stale = Date.now() - st.mtimeMs > 30e3; // owner-fil mangler: stole på fersk lås
+      } catch (_) {}
+      if (stale) { try { rmSync(FIGHTLOCK, { recursive: true, force: true }) } catch (_) {}; continue } // prøv mkdir igjen
+      await sleep(15000 + Math.floor(Math.random() * 10000)); // låsen er i live bruk — vent og prøv igjen
+    }
+  }
+  try {
+    const sist = Number(readFileSync(FIGHTLOCK + '-sist', 'utf8')) || 0;
+    const vent = sist + FIGHTGAP - Date.now();
+    if (vent > 0) { say('FIGHT VENT', Math.ceil(vent / 1000) + 's — spretter gatekampene (IP-vennlig)'); await sleep(vent) }
+  } catch (_) {}
+  return release;
+};
+
 // ---- daily street fight: district with the best expected control gain ----
 if (STEPS.has('fight')) {
+  const fightRelease = await fightGate();
+  try {
   const pick = await page.evaluate(async cfg => {
     let m = await kgLoad(true); if (!m || !m.me) return { err: 'nomap' };
     const out = {};
@@ -515,22 +552,35 @@ if (STEPS.has('fight')) {
     await globalThis.closeAll();
     await page.evaluate(id => { kgFight(id); return 0 }, best);
     let result = null;
-    for (let k = 0; k < 40 && !result; k++) {
-      await sleep(500);
-      result = await page.evaluate(() => {
-        const s = document.querySelector('#slip'); if (!s || document.querySelector('#veil').hidden) return null;
-        if (!/kgslip/.test(s.className)) return 'MSG: ' + (s.innerText || '').replace(/\s+/g, ' ').slice(0, 200);
-        const res = s.querySelector('.kgres'); if (res) return res.textContent.trim() + ' · ' + (s.querySelector('.kgresx')?.textContent || '');
-        const go = [...s.querySelectorAll('footer button.primary')].find(b => /SLÅSS|KJEMP|FIGHT|SLÅ/i.test(b.innerText));
-        if (go && s.querySelector('.kgchance')) { if (go.disabled) return 'fight button disabled'; go.click() }
-        return null;
-      });
+    for (let forsok = 0; forsok <= FIGHTRETRY; forsok++) {
+      if (forsok) {
+        const ventS = 45 * 2 ** (forsok - 1); // 45s, 90s, 180s
+        say('FIGHT 429-RETRY', forsok + '/' + FIGHTRETRY, ventS + 's — kampen er ikke brukt');
+        await sleep(ventS * 1000);
+        await globalThis.closeAll();
+        await page.evaluate(id => { kgFight(id); return 0 }, best);
+      }
+      for (let k = 0; k < 40 && !result; k++) {
+        await sleep(500);
+        result = await page.evaluate(() => {
+          const s = document.querySelector('#slip'); if (!s || document.querySelector('#veil').hidden) return null;
+          if (!/kgslip/.test(s.className)) return 'MSG: ' + (s.innerText || '').replace(/\s+/g, ' ').slice(0, 200);
+          const res = s.querySelector('.kgres'); if (res) return res.textContent.trim() + ' · ' + (s.querySelector('.kgresx')?.textContent || '');
+          const go = [...s.querySelectorAll('footer button.primary')].find(b => /SLÅSS|KJEMP|FIGHT|SLÅ/i.test(b.innerText));
+          if (go && s.querySelector('.kgchance')) { if (go.disabled) return 'fight button disabled'; go.click() }
+          return null;
+        });
+      }
+      if (!result || !/429|ikke kontakt/i.test(result)) break;
+      if (forsok === FIGHTRETRY) { result = '429 oppgitt etter ' + (FIGHTRETRY + 1) + ' forsøk'; say('FIGHT 429 OPPGIR', 'serveren nekter fortsatt — prøver igjen neste runde') }
+      else result = null;
     }
     say('FIGHT', result || 'no result');
     FIGHTST = 'used';
     await globalThis.closeAll();
     }
   }
+  } finally { await fightRelease() }
   stWrite();
 }
 
@@ -557,6 +607,25 @@ if (STEPS.has('job') && G.job && !G.job.done && G.job.myToday < G.job.perDay) {
 // ---- persist: local save and cloud push ----
 await settle();
 stWrite();
+
+// ---- Ring Ali (server-direkt via gutta.php): hent gutta hvis de er ferdige, ellers send dem
+// på hjørnet i 3 døgn (ekte tid) — de jobber mens spillet er lukket. Ingen spaning.
+try {
+  const ali = await page.evaluate(async () => {
+    try {
+      if (typeof S === 'undefined' || !S || S.over || (S.rankIdx | 0) < 2) return 'nei:rank';
+      if (typeof guPost !== 'function' || typeof guTur !== 'function' || typeof guLast !== 'function' || typeof guNa !== 'function') return 'nei:fn';
+      await guLast(true);
+      const t = guTur();
+      if (t && t.slutt * 1000 <= guNa()) { const j = await guPost('hent', { id: t.id }); return j && j.ok ? 'hentet' : 'nei:' + ((j && j.err) || '?') }
+      if (t) return 'ute: ' + Math.max(0, Math.round((t.slutt * 1000 - guNa()) / 36e5)) + ' t igjen';
+      const j = await guPost('ut', { t: 'h', min: 4320, varsel: 0 });
+      return j && j.ok ? 'sendt: 3 døgn på hjørnet' : 'nei:' + ((j && j.err) || 'nett');
+    } catch (e) { return 'feil: ' + String(e && e.message || e).slice(0, 50) }
+  }).catch(e => 'feil: ' + String(e).slice(0, 50));
+  if (ali) say('ALI', ali);
+} catch (_) {}
+
 await page.evaluate(async () => { try { if (S && !S.over) saveGame(); await skyPush(S && S.imp ? 'saveI' : 'save'); await skyPush('prof') } catch (e) {} });
 const ekstra = await page.evaluate(() => { try { return {
   swiss: (S.swiss && S.swiss.bal) | 0,
