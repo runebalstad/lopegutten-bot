@@ -1,0 +1,29 @@
+name: Vaktposter
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vaktposter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sjekk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Skallskript har gyldig syntaks og riktige stier
+        run: |
+          for f in *.sh; do bash -n "$f"; done
+          if grep -nE '/home/[a-z]+/' *.sh | grep -v '/home/ai/'; then echo '::error::Sti til en annen brukers hjemmemappe'; exit 1; fi
+      - name: Lint
+        run: npx --yes eslint@10.17.0 .
