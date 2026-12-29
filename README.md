@@ -97,3 +97,9 @@ går ut på: **[funfacts/FUNFACTS.md](funfacts/FUNFACTS.md)**.
 > Cannabis Sativa kan bli opptil 1.8 meter høy. Da er den 'høy' da...
 
 > Vigra kom til Norge i 1998. Via Vigra, selvfølgelig. På Vinderen kalte de det et medisinsk gjennombrudd.
+
+## Vaktposter i CI
+
+`npx eslint@10.17.0 .` stopper feil som har skjedd før: ukjente navn, spillvariabler brukt i Node, stier til en annen
+brukers hjemmemappe og endring av konstanter. Har spillet fått nye navn, kjør
+`node oppdater-spill-globaler.mjs <lagret-spillkilde.html>`.

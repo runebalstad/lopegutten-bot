@@ -18,7 +18,7 @@ if (existsSync(`${O}/STOP-stv`)) { say('STOP-stv finnes'); process.exit(3) }
 if (!process.env.LG_PROFILE) { say('LG_PROFILE mangler'); process.exit(5) }
 
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true, userDataDir: process.env.LG_PROFILE, protocolTimeout: 240000, args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', ...(process.env.LG_PROXY ? ['--proxy-server=' + process.env.LG_PROXY] : [])] });
-const page = (await browser.pages())[0] || await browser.newPage();
+let page = (await browser.pages())[0] || await browser.newPage();
 page.setDefaultTimeout(60000);
 await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
 await page.goto('https://lopegutten.com/', { waitUntil: 'domcontentloaded', timeout: 120000 });
