@@ -13,6 +13,7 @@
 // LG_KVI=0 slår av alt. Tilstand i spillets localStorage ('kvBot') per kort-profil.
 {
   const KE = (fn, arg) => tab.evaluate(fn, arg);
+  const ISAY = (...a) => { try { (globalThis.say || globalThis.EX_SAY || (() => {}))(...a) } catch (_) {} };
   let sistKvi = 0, sistGrind = 0;
 
   globalThis.kviTick = async () => {
@@ -67,7 +68,7 @@
         return ut;
       } catch (e) { return { feil: String(e && e.message || e).slice(0, 80) } }
     });
-    if (r && Object.keys(r).length) say('KVI', r);
+    if (r && Object.keys(r).length) ISAY('KVI', r);
     return r;
   };
 
@@ -188,7 +189,7 @@
       }) || [];
     } catch (_) { steg = ['feil: drift-transport'] }
     if (steg.some(s => /^feil/.test(s))) { try { await globalThis.closeAll() } catch (_) {} }
-    if (steg.length) say('KVI-GRIND', steg);
+    if (steg.length) ISAY('KVI-GRIND', steg);
     return steg;
   };
 }
