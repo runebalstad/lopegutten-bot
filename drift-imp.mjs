@@ -35,16 +35,27 @@ await page.goto('https://lopegutten.com/', { waitUntil: 'domcontentloaded', time
 await page.waitForFunction(() => typeof store !== 'undefined' && typeof loadSave === 'function' && typeof impResume === 'function', { timeout: 120000 });
 await sleep(4000);
 
-// konflikt: STOPP, aldri velg (husregel 4)
+const VIFFIL = `${D}/vif-status.json`;
+const skrivVif = (rad, behold = false) => {
+  try {
+    let m = {};
+    try { m = JSON.parse(readFileSync(VIFFIL, 'utf8')) || {} } catch (_) {}
+    m[kort()] = behold ? { ...m[kort()], ...rad } : rad;
+    const tmp = `${VIFFIL}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(m));
+    renameSync(tmp, VIFFIL);
+  } catch (_) {}
+};
+// konflikt: STOPP, aldri velg (husregel 4). Merkes i vif-status så de andre kortene ikke venter på det.
 const cf = await page.evaluate(() => { const v = document.querySelector('#veil'); return !!(v && !v.hidden && /TO SPILL|TWO GAMES/i.test(document.querySelector('#slip')?.innerText || '')) });
-if (cf) { say('TO SPILL, ÉN SPILLER — stopper uten å velge'); await browser.close(); process.exit(5) }
+if (cf) { skrivVif({ konflikt: Date.now() }, true); say('TO SPILL, ÉN SPILLER — stopper uten å velge'); await browser.close(); process.exit(5) }
 
 const tab = { evaluate: (fn, arg) => page.evaluate(fn, arg), select: (s, v) => page.select(s, v), fill: async s => { await page.$eval(s, el => { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })) }) }, type: (s, t) => page.type(s, t, { delay: 15 }) };
 globalThis.browser = { tab: () => tab }; globalThis.print = () => {}; globalThis.tab = tab;
 globalThis.EX_SAY = s => say(s);
 globalThis.say = say; // extra.js kaller say() direkte enkelte steder
 globalThis.EX_CFG = { deposit: false, stvTak: Number(process.env.LG_STV_TAK || 40.85e9) }; // pengene blir på hånden; stv-tak = rett bak Onkel (regler)
-for (const f of ['bot.js', 'bergen.js', 'tromso.js', 'extra.js', 'ach3.js', 'kvi.js']) (0, eval)(readFileSync('/home/ai/src/lopegutten-bot/' + f, 'utf8')); // kvi = Kvinesdal-serverlag (gjengkampen om bygda)
+for (const f of ['bot.js', 'bergen.js', 'tromso.js', 'extra.js', 'ach3.js', 'kvi.js', 'hansen-vakt.mjs']) (0, eval)(readFileSync('/home/ai/src/lopegutten-bot/' + f, 'utf8')); // kvi = Kvinesdal-serverlag (gjengkampen om bygda); hansen-vakt = telefonvakt, SIST så den wrapper alt
 globalThis.COAST = false; globalThis.LATE_TRADE = true; globalThis.TRIBUTE = false;
 globalThis.endgameStep = async () => null;
 
@@ -136,19 +147,8 @@ const st = () => page.evaluate(() => S ? {
   sp: S.sp ? { open: !!S.sp.open, sub: !!S.sp.sub } : null,
   stv: S.stv ? { won: !!S.stv.won, mis: S.stv.mis | 0, val: typeof stvGoals === 'function' ? Math.round((stvGoals() || {}).val || 0) : 0 } : null,
 } : null);
-const VIFFIL = `${D}/vif-status.json`;
 const VIF_FIRST = process.env.LG_VIF_FIRST !== '0';
-const saveVifStatus = (s) => {
-  if (!s) return;
-  try {
-    let m = {};
-    try { m = JSON.parse(readFileSync(VIFFIL, 'utf8')) || {} } catch (_) {}
-    m[kort()] = { vif: !!s.vif, day: s.day | 0, money: s.money || 0, ts: Date.now() };
-    const tmp = `${VIFFIL}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(m));
-    renameSync(tmp, VIFFIL);
-  } catch (_) {}
-};
+const saveVifStatus = (s) => { if (s) skrivVif({ vif: !!s.vif, day: s.day | 0, money: s.money || 0, ts: Date.now() }) }; // fjerner også konflikt-merket
 const harVentendeUtenVif = () => {
   if (!VIF_FIRST) return false;
   try {
@@ -171,6 +171,7 @@ const harVentendeUtenVif = () => {
     for (const c of cards) {
       const p4 = c.slice(0, 4);
       if (p4 === kort() || dode.has(c) || existsSync(`${D}/pause-${p4}`) || aktive.has(p4)) continue;
+      if (m[p4] && m[p4].konflikt) continue; // står på «TO SPILL» til eieren har valgt
       if (!m[p4] || !m[p4].vif) return p4; // minst ett annet levende kort venter på Vålerenga
     }
   } catch (_) {}
@@ -369,7 +370,7 @@ while (Date.now() < stopAt && !stopping) {
     sameDay++;
     if (sameDay >= 4) {
       const diag = await globalThis.info2();
-      say('SPIN-WARN', { day: s.day, sameDay, stop: rr.stop });
+      say('SPIN-WARN', { day: s.day, sameDay, stop: rr.stop, dialog: diag ? { t: diag.title, cls: diag.cls, btns: diag.btns.map(b => b.t).slice(0, 6) } : null, steg: (rr.out || []).slice(-6).map(o => String(o).slice(0, 60)) });
       if (sameDay >= 10) { say('SPIN-ABORT: dag ' + s.day); await browser.close(); process.exit(6) }
       if (diag) { try { await globalThis.fallback(diag) } catch (_) {} }
       try { await globalThis.closeAll() } catch (_) {}
