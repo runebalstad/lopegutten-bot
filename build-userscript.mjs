@@ -10,8 +10,10 @@ const out = process.argv[2] || `${process.env.HOME}/lopegutten.user.js`;
 // Hver fil får sin egen blokk (toppnivå-const kolliderer), og toppnivå-funksjoner blir BOT-egenskaper, så et
 // senere lag som overstyrer f.eks. BOT.handle blir sett av bot.js sine egne kall.
 const layer = f => readFileSync(join(ROOT, f), 'utf8').replaceAll('globalThis.', 'BOT.')
-  .replace(/^(async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm, (m, a, n) => `;BOT.${n} = ${a || ''}function ${n}(`);
-const LAYERS = ['bot.js', 'bergen.js', 'tromso.js', 'extra.js', 'ach3.js'];
+  .replace(/^(async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm, (m, a, n) => `;BOT.${n} = ${a || ''}function ${n}(`)
+  // kvi.js leser process.env; i siden styres den av BOT.LG_KVI / BOT.LG_KVI_BRYGG (undefined = på, som i node).
+  .replaceAll('process.env.LG_KVI_BRYGG', 'BOT.LG_KVI_BRYGG').replaceAll('process.env.LG_KVI', 'BOT.LG_KVI');
+const LAYERS = ['bot.js', 'bergen.js', 'tromso.js', 'extra.js', 'ach3.js', 'kvi.js'];
 const src = LAYERS.map(f => `// ---- ${f} ----\n{\n${layer(f)}\n}`).join('\n');
 const tpl = readFileSync(join(ROOT, 'lopegutten.user.tpl.js'), 'utf8');
 for (const mark of ["/*SRC*/''", '/*CARDS*/[]']) if (!tpl.includes(mark)) throw new Error('template marker missing: ' + mark);

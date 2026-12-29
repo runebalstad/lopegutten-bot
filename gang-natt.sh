@@ -27,4 +27,4 @@ LOG="$L/gang-$(date +%Y%m%d-%H%M%S).log"
 touch "$LOG"; chmod 600 "$LOG"
 cd "$K" || exit 1
 echo "$(date -Is) starter gjengjobb (LG_BOTH=1, LG_PAR=22, 2 økter per kort) — logg $LOG"
-exec env LG_BOTH=1 LG_PAR=22 LG_START_SPREAD=15000 LG_PROXY="${LG_PROXY:-socks5://127.0.0.1:40000}" LG_FIGHT="${LG_FIGHT:-tveita,stha,toyen,grorud,lokka,frogner:60}" LG_NODUEL=1 LG_GLOVE=0 node "$K/gang-all.mjs" >> "$LOG" 2>&1
+exec env LG_BOTH=1 LG_PAR=22 LG_START_SPREAD=45000 LG_PROXY="${LG_PROXY:-socks5://127.0.0.1:40000}" LG_FIGHT="${LG_FIGHT:-tveita,stha,toyen,grorud,lokka,frogner:60}" LG_NODUEL=1 LG_GLOVE=0 node "$K/gang-all.mjs" >> "$LOG" 2>&1

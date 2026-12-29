@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.9.4
+// @version      2.9.5
 // @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS og PUMP. 🤝 Gjengkort: kortmeny, tributt, kamp (EV-vakt), jobb og dagens oversikt for alle kort (rød/oransje/grønn barer, klikkbare rader). 🏆 Topp: Tekst-TV-listene + send makt/gfd.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -13,7 +13,7 @@
 // @grant        GM_xmlhttpRequest
 // @run-at       document-start
 // ==/UserScript==
-// Bygget av build-userscript.mjs fra bot.js, bergen.js, tromso.js, extra.js, ordforer.js og denne malen.
+// Bygget av build-userscript.mjs fra bot.js, bergen.js, tromso.js, extra.js, ach3.js, kvi.js og denne malen.
 // Rediger kildene, ikke den ferdige fila.
 //
 // To halvdeler. Denne ytre delen kjører i Tampermonkeys sandkasse: den holder kortlista (GM-lagring, aldri i
@@ -491,6 +491,8 @@ function pageMain(SRC) {
       while (!stopReq) {
         if (!S || S.over) { await closeAll(); log('spillet er over'); break }
         const r = await run(40, async () => stopReq);
+        try { if (BOT.kviTick) await BOT.kviTick() } catch (_) {}
+        try { if (BOT.kviGrind) await BOT.kviGrind() } catch (_) {}
         const last = r.out && r.out.length ? String(r.out[r.out.length - 1]).slice(0, 70) : '';
         if (last) log(last);
         if (r.stop === 'cond') break;
