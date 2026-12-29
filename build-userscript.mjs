@@ -11,7 +11,8 @@ const out = process.argv[2] || `${process.env.HOME}/lopegutten.user.js`;
 // senere lag som overstyrer f.eks. BOT.handle blir sett av bot.js sine egne kall.
 const layer = f => readFileSync(join(ROOT, f), 'utf8').replaceAll('globalThis.', 'BOT.')
   .replace(/^(async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm, (m, a, n) => `;BOT.${n} = ${a || ''}function ${n}(`)
-  // kvi.js leser process.env; i siden styres den av BOT.LG_KVI / BOT.LG_KVI_BRYGG (undefined = på, som i node).
+  // kvi.js leser process.env.LG_KVI*; i siden blir det BOT.LG_KVI, BOT.LG_KVI_MIN, BOT.LG_KVI_KEEP, BOT.LG_KVI_KORT og
+  // BOT.LG_KVI_BRYGG (ikke satt = standardverdiene, som i node). Den andre erstatningen tar alle LG_KVI_*-navnene.
   .replaceAll('process.env.LG_KVI_BRYGG', 'BOT.LG_KVI_BRYGG').replaceAll('process.env.LG_KVI', 'BOT.LG_KVI');
 const LAYERS = ['bot.js', 'bergen.js', 'tromso.js', 'extra.js', 'ach3.js', 'kvi.js'];
 const src = LAYERS.map(f => `// ---- ${f} ----\n{\n${layer(f)}\n}`).join('\n');

@@ -473,3 +473,68 @@ med en gang. Eierens egen figur står med kr 0 i jobben; det er de 11 kortene so
   `gjengjobb.timer` 00:05 tømmer figurene: tributt til respekt-tak og tcap, resten i banken.
   gang-natt.sh VENTER nå (inntil 30 min) på pågående runder i stedet for å hoppe over
   nattømmingen.
+
+## Kvinesdal – bygda (29. des.)
+
+* **Åpner for Gudfar** (rank 5, ikke i Ukens Oslo) fra 25. des. 2026 kl. 18; gjengkampen fra 28. des.
+  Terje-240 ringer («Senere» / «Bli med Terje»). Etterpå er bygda et eget reisemål fra hjemme-skjermen:
+  Volvoen tar 1 dag og er gratis, fly til Kjevik er samme dag for kr 4 500. `kvi.js` svarer «Senere»
+  og flyr selv, så ingen dag går tapt.
+* **Fem jobber for Terje**, i fast rekkefølge:
+  1. Muskelbrygg i dieseltanken (kr 5 mill; «Si at det er farga diesel» har 85 %).
+  2. Slaget på bensinstasjonen (kr 10 mill; velg angrepskort etter styrke).
+  3. Den rømte stuten (kr 20 mill; «Lokk med proteinpulver» har 85 %).
+  4. Stubben: ta oppdraget, kjøp **20 bomber i Russland mens oppdraget står** (bomber fra før teller
+     ikke i tellingen), og ha dem **på lager ved levering**. Varene kommer først inn på lageret etter
+     tollen hjemme. Standardboten selger alt hjemme («Selg alt»), også bombene, og etter hvert salg er det
+     rundt 20–36 % sjanse for en gatehendelse (et ran kan ta hele lageret) og ellers noen prosent for
+     utpressing (razzia tar alt ulovlig). Laget leverer derfor før noe annet skjer, holder igjen 20 bomber
+     hvis et salg likevel kommer først, og kjøper nye når bombene er borte – stubbens egen telling sier
+     fortsatt 20, men leveringen krever dem på lager.
+     Med søkelys på 70 eller mer venter bombeturen til standardboten har fått det ned (den ligger lavt
+     fra 50). Loggen sier da `stubben: venter med bombeturen (søkelys NN, må under 70)`.
+     **Bare bomber kjøpt i Russland teller**, selv om Tyskland, Italia og Tyrkia også selger dem.
+     Standardruta styrer unna Russland når spaneren Lire står der (dobbel tollrisiko), så en bombetur
+     startet da ender et annet sted og er bortkastet. Laget venter derfor til han har flyttet seg (han
+     bytter sted hver uke): `stubben: venter med bombeturen (spaneren Lire står i Russland denne uka)`.
+  5. Oslo-kampen: selg **20 000 kurer muskelbrygg i Oslo** før Kjøttkverna. **Klokka går fra du er hjemme
+     med kampen tatt**, ikke fra første salg: Kjøttkverna selger rundt 900 om dagen (675–1 125), altså
+     20 000 på ca. 22 dager. Hvert salg tar 4–7 dager og byen tar høyst 10 000 kurer per salg, så det
+     blir to salg med ett påfyll imellom. Fly hjem leverer tanken med én gang. Taper du, er det tre
+     dagers ventetid før nytt forsøk.
+     **Lærdom:** slipper standardboten til mellom salgene (handelstur 5–21 dager, Stavanger-opphold),
+     er kampen tapt. Laget eier derfor hovedhandlingen så lenge kampen står.
+* **Kjelen** fylles med 2 000 kurer om dagen og rommer 10 000 / 10 000 / 15 000 / 20 000 / 30 000 /
+  50 000 etter klubbnivå 0–5. Biffens pris er kr 1 800 per kur; holder en gjeng bygda, gjelder dens pris.
+* **Aldri «vent»-flisa** (`data-k="w"`): den koster en dag med én gang og åpner drinkvinduet, der
+  «Ei drink til» er primærknappen.
+* **`closeAll()` i bygdas vinduer:** `closeAll()` trykker siste knapp i hvert åpne vindu, og i bygdas
+  vinduer er siste knapp alltid «ja» (Bli med Terje, Ta jobben, Gi ham kr …, Bygg ut, Send dem, Lever
+  kofferten, Sett prisen, Ei drink til). Standardboten og userscriptet kaller `closeAll()` mange steder,
+  så `kvi.js` bytter ut det trykket med sitt eget svar (avslå eller kvitter ut) så lenge `closeAll()`
+  går. Andre vinduer går som før, og vaktene i lagene under (ransvinduene i `ach2.js`) gjelder fortsatt.
+* **Ordføreren** selger tre papirer: skjenkebevilling 50 mill (klubbhus nivå 1–2), byggetillatelse
+  200 mill (nivå 3–4) og dispensasjon 800 mill (nivå 5). **Klubbhuset** koster 100 mill / 400 mill /
+  1,2 mrd / 5 mrd / 15 mrd og gir 2 / 8 / 24 / 60 / 120 mill i måneden.
+  `LG_KVI_KEEP` (standard 600 mill) skal stå igjen etter hvert kjøp, så kort som holder lite på hånden
+  kjøper ingenting her før bufferen senkes.
+* **Gjengkampen hos Rullings-Rune** åpner når figuren har alle fem jobbene OG gjengen har nok
+  medlemmer med fem jobber (serveren sender kravet; 29.12 sto ØBB på 0 av 2).
+  - Vakthold: 2 poeng per 10 slagkraft, maks 100 per dag og 400 per uke.
+  - Angrep: ett per døgn, hvert kort én gang i uka. En seier gir `15 + 0,35 × styrke` poeng (maks 50),
+    og taket er 300 angrepspoeng i uka. Vinnersjansen er `0,55 + (styrke − min(100, motstanderens
+    makt/4)) / 150`, klemt til 15–95 %; helikopteret gir minst 90 %.
+  - Helikopteret koster 20 mill og Stavanger-kofferten 40 mill per bruk. De andre kortene er gratis,
+    men gir heat.
+  - Rangeringen er snitt per medlem, og panelet viser bidragslista i gjengen. Husregel 6 gjelder
+    derfor også her: flåtekort tar bare poeng som holder dem bak Onkel-Akan på lista. Vaktpoengene og
+    kortenes poeng kan regnes ut hjemme, så et kort som ikke får plass til noe av det, blir hjemme.
+  - **Felle i «Hvem skal få besøk?»:** bunnknappen «Tilbake» sender angrepet mot den første gjengen
+    på lista. Vinduet binder alle `[data-i]` til motstandervalget, og bunnknappen har også
+    `data-i="0"`. Eneste trygge vei ut er krysset oppe til høyre (eller Escape). `kvi.js` går derfor
+    alltid ut med krysset når sjansen er for dårlig, og prøver så neste kort fra Runes panel.
+* **Spillets testmodus** (`?bygda=bo1990`, `_kvForce`, testknappene i panelet) brukes bare i en
+  frakoblet rigg, aldri i botkode.
+* **Lærdom fra første versjon av `kvi.js`:** kall aldri spillets egne funksjoner direkte. Flere av dem
+  åpner et vindu og venter på svar, så kallet henger til protokollen gir opp; og serverkall utenom
+  knappene hopper over betaling, heat og kortbruk. Les tilstanden, klikk knappen, les på nytt.
