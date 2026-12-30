@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.9.5
+// @version      2.9.6
 // @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS og PUMP. 🤝 Gjengkort: kortmeny, tributt, kamp (EV-vakt), jobb og dagens oversikt for alle kort (rød/oransje/grønn barer, klikkbare rader). 🏆 Topp: Tekst-TV-listene + send makt/gfd.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -102,6 +102,11 @@ function pageMain(SRC) {
     BOT.wait = ms => new Promise(r => setTimeout(r, Math.max(120, ms * .5)));
     if (BOT.EX_CFG) BOT.EX_CFG.deposit = 'afterVif'; // innskudd i banken først når Vålerenga er kjøpt
     BOT.COAST = false; BOT.LATE_TRADE = true; BOT.TRIBUTE = false; BOT.BG_IMP = true; BOT.TR = true;
+    // Kvinesdal-laget (kvi.js) henger på hovedhandlingen og vinduene. Det styrer fullt bare mens 👑 Onkel-løkka går.
+    // I gjengjobb, $$$, pump og «ligg lavt» svarer det bare på bygdas vinduer («Senere» til Terje, aldri «Ei drink
+    // til») og tar figuren hjem hvis den står i bygda – ellers ville den reist dit midt i en annen oppgave.
+    const KV = BOT.kviOppsett;
+    if (KV) KV.bareVindu = true;
 
     let mode = null, stopReq = false; // mode: 'onkel' | 'gjeng' mens noe kjører
     // År 2000: fortsett i Imperiet når den plassen er tom (overskriv aldri et Imperiet-spill). Gudfar: spill videre.
@@ -488,23 +493,25 @@ function pageMain(SRC) {
     async function onkel() {
       log('starter');
       let stuck = 0;
-      while (!stopReq) {
-        if (!S || S.over) { await closeAll(); log('spillet er over'); break }
-        const r = await run(40, async () => stopReq);
-        try { if (BOT.kviTick) await BOT.kviTick() } catch (_) {}
-        try { if (BOT.kviGrind) await BOT.kviGrind() } catch (_) {}
-        const last = r.out && r.out.length ? String(r.out[r.out.length - 1]).slice(0, 70) : '';
-        if (last) log(last);
-        if (r.stop === 'cond') break;
-        if (r.stop === 'decide' || r.stop === 'stuck') {
-          const i = await info2();
-          log('ukjent dialog: ' + (i ? i.title.slice(0, 40) : '?'));
-          if (i) await fallback(i);
-          if (++stuck > 15) { log('står fast – stopper. Svar på dialogen selv og trykk SPILL.'); break }
-        } else stuck = 0;
-        try { saveGame() } catch (_) {}
-        for (const k of ['LOG', 'REP']) if (Array.isArray(BOT[k]) && BOT[k].length > 200) BOT[k].splice(0, BOT[k].length - 200);
-      }
+      if (KV) KV.bareVindu = false;                                     // Kvinesdal er med i hele boten
+      try {
+        while (!stopReq) {
+          if (!S || S.over) { await closeAll(); log('spillet er over'); break }
+          const r = await run(40, async () => stopReq);
+          try { if (BOT.kviGrind) await BOT.kviGrind() } catch (_) {}
+          const last = r.out && r.out.length ? String(r.out[r.out.length - 1]).slice(0, 70) : '';
+          if (last) log(last);
+          if (r.stop === 'cond') break;
+          if (r.stop === 'decide' || r.stop === 'stuck') {
+            const i = await info2();
+            log('ukjent dialog: ' + (i ? i.title.slice(0, 40) : '?'));
+            if (i) await fallback(i);
+            if (++stuck > 15) { log('står fast – stopper. Svar på dialogen selv og trykk SPILL.'); break }
+          } else stuck = 0;
+          try { saveGame() } catch (_) {}
+          for (const k of ['LOG', 'REP']) if (Array.isArray(BOT[k]) && BOT[k].length > 200) BOT[k].splice(0, BOT[k].length - 200);
+        }
+      } finally { if (KV) KV.bareVindu = true }
     }
 
     // ---- 🌙 Ligg lavt: spillets egen knapp (#layLowBtn) med 1- eller 7-dagersvalget ----

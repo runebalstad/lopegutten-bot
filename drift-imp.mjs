@@ -348,8 +348,8 @@ let sistPump = 0;
 while (Date.now() < stopAt && !stopping) {
   if (existsSync(PAUSEFIL)) { say('PAUSET fra panel — lagrer og avslutter rent'); break }
   if (!globalThis.__nyttDag || globalThis.__nyttDag !== new Date().toDateString()) { globalThis.__nyttDag = new Date().toDateString(); await nyttSjekk() }
-  try { await globalThis.kviTick() } catch (_) {} // Kvinesdal: vakt/angrep (selv-begrenset, 1/h)
-  try { await globalThis.kviGrind() } catch (_) {} // Kvinesdal: ett grind-steg per time (jobber/ordfører/klubb/brygg/løpet)
+  try { await globalThis.kviTick() } catch (_) {} // Kvinesdal: tom, beholdt for eldre kall (gjengkampen går nå gjennom Rune i besøket)
+  try { await globalThis.kviGrind() } catch (_) {} // Kvinesdal: hjemmevakt — tar et helt besøk når noe står for tur (demper seg selv, LG_KVI_MIN)
   if (Date.now() - (globalThis.LASTPUSH || 0) > 10 * 60000) { globalThis.LASTPUSH = Date.now(); await page.evaluate(async () => { try { if (S && !S.over) { saveGame(); await skyPush('saveI') } } catch (e) {} }) }
   if (Date.now() - sistPump > 12 * 60000) { sistPump = Date.now(); try { await pump() } catch (e) { say('pump-feil', String(e).slice(0, 60)) } }
   const rr = await globalThis.run(120, null).catch(e => ({ stop: 'err', msg: String(e).slice(0, 80) }));

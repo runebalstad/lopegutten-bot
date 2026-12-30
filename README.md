@@ -19,6 +19,7 @@ står i **[ERFARINGER.md](ERFARINGER.md)**.
 | `tromso.js` | Tromsø (bare Imperiet): jobbene i Havna, Storgata og Tromsdalen, fleinsopp og grillkampen mot Jølle. |
 | `speedrun.js` | «Raskest til Gudfar»: rask handel og rulett-finale. Brukes bare når eieren har sagt ja til kasino. |
 | `ordforer.js` | Ordføreren i Imperiet: valgkampen til Holm-Aasheim, nominasjonen og valgnatta. |
+| `kvi.js` | Kvinesdal («bygda»), styrt fra hjemme-skjermen: Terje-240s fem jobber, stubben (bombeturen til Russland), muskelbrygg og Oslo-kampen, tillatelsene hos ordføreren, klubbhuset og gjengkampen hos Rullings-Rune. Alt går gjennom spillets egne knapper og vinduer. |
 
 **`extra.js` tar seg av:**
 - Produksjonen fullt utbygd: marihuanagård, amfetaminlab og finca.
@@ -32,6 +33,24 @@ står i **[ERFARINGER.md](ERFARINGER.md)**.
 - **Ringer slekta** i stedet for å låne hos Lånehaien.
 - Valget «Hvilken gudfar blir du?», der den velger Penger.
 - Familiemøtene.
+
+**`kvi.js` styres med:**
+
+| Variabel | Betydning |
+|---|---|
+| `LG_KVI=0` | Slår Kvinesdal-laget av |
+| `LG_KVI_MIN` | Minutter mellom rutinebesøk (standard 60). Jobber, leveranser og Oslo-kampen sjekkes hvert 10. minutt |
+| `LG_KVI_KEEP` | Kontanter som skal stå igjen etter kjøp hos ordføreren og i klubbhuset (standard 600 mill) |
+| `LG_KVI_KORT` | Angrepskort som koster penger (helikopter 20 mill, Stavanger-kofferten 40 mill): `0` = aldri, `1` = alle kort, ikke satt = bare på Onkel-Akans kort |
+| `LG_KVI_BRYGG=1` | Kjøp muskelbrygg for videresalg også utenom Oslo-kampen |
+
+Laget gir aldri gaver til ordføreren i gjengkampen, rører aldri prisskiltet og tar aldri «Ei drink til».
+Flåtekort tar bare bygdepoeng som holder dem bak Onkel-Akan på gjengens bidragsliste (husregel 6).
+Mens Oslo-kampen står (jobb 5), eier laget hovedhandlingen, så ingen handelstur brenner dagene; mens
+stubben står (jobb 4), leverer det bombene før noe annet, holder igjen 20 bomber når boten selger, og
+kjøper nye hvis de blir tatt. I userscriptet styrer laget fullt bare i 👑 Onkel-løkka; i de andre modusene
+svarer det bare på bygdas vinduer («Senere» til Terje) og tar figuren hjem hvis den står i bygda.
+Mekanikken står i [ERFARINGER.md](ERFARINGER.md) under «Kvinesdal – bygda».
 
 ### Skript som kjører botene (Node + Chromium)
 
@@ -58,7 +77,7 @@ og minimeres. Panelet har tre faner og én felles ■ STOPP-knapp:
 
 | Fane | Hva |
 |---|---|
-| **👑 Onkel** | ▶ SPILL kjører hele boten (`bot.js`, `bergen.js`, `tromso.js`, `extra.js`) på kortet du er logget inn med. |
+| **👑 Onkel** | ▶ SPILL kjører hele boten (`bot.js`, `bergen.js`, `tromso.js`, `extra.js`, `ach3.js`, `kvi.js`) på kortet du er logget inn med. |
 | **🤝 Gjeng** | Tributt, dagens gatekamp (kampmål som `gamle,stha,tveita:40`) og dagens andel av ukejobben. Kortvelgeren kjører alt for et annet kort i en privat fane. |
 
 Bare én fane kjører om gangen. Rediger malen `lopegutten.user.tpl.js` og spill-lagene, og bygg på nytt. Ikke rediger
