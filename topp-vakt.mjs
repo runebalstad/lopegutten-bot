@@ -8,8 +8,10 @@
 // Varsel-terskel: når det gjenstår ≤ LG_TOPP_TVARL (default 7 t) til en liste lukker
 // og Onkel ikke er nr 1, skrives ALARM-linje + TOPPVAKT-ALARM-fil som panel/krasjvakt kan se.
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 const DIR = join(homedir(), '.local/share/lopegutten-bot');
 const API = process.env.LG_TOPP_API || 'https://lopegutten.com/api';
@@ -18,6 +20,20 @@ const ONKEL = /onkel/i;
 const VARSEL = Number(process.env.LG_TOPP_TVARL || 7) * 3600e3;      // 7 t
 const INTV = Number(process.env.LG_TOPP_INTV || 10) * 60e3;          // hvert 10. min
 const ALARMFIL = process.env.LG_TOPP_ALARM || join(DIR, 'TOPPVAKT-ALARM');
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const SUBMIT_T = Number(process.env.LG_TOPP_SUBMIT_T || 30) * 60e3; // maks ett auto-submit per halvtime
+let sistSubmit = 0;
+// Auto-submit: alarm = Onkel ikke nr 1 → kort økt på Onkel-profilen som submitter
+// frisk makt til submit.php. Datterjobben spretter selv hvis kortet er opptatt.
+const submitOnkel = () => new Promise(res => {
+  if (Date.now() - sistSubmit < SUBMIT_T) return res('throttle');
+  sistSubmit = Date.now();
+  const p = spawn('node', [join(ROOT, 'submit-onkel.mjs')], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  let ut = '';
+  p.stdout.on('data', d => { ut += d }); p.stderr.on('data', d => { ut += d });
+  p.on('close', k => { log('auto-submit ferdig (kode ' + k + ')' + (ut.trim() ? ': ' + ut.trim().split('\n').slice(-2).join(' | ') : '')); res(k) });
+  p.on('error', e => { log('auto-submit feil: ' + e.message); res(-1) });
+});
 const log = (...a) => console.log(new Date().toISOString().slice(0, 16), 'TOPPVAKT', ...a);
 const sove = s => new Promise(r => setTimeout(r, s));
 const get = async p => { const r = await fetch(`${API}/${p}`, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() };
@@ -66,6 +82,7 @@ async function sjekk() {
   if (alarmer.length) {
     log('ALARM |', alarmer.join(' | '));
     writeFileSync(ALARMFIL, new Date().toISOString() + '\n' + alarmer.join('\n') + '\n');
+    if (ut.top.alarm || ut.uke.alarm) await submitOnkel(); // alle lister med frist — Onkel må opp
   } else if (existsSync(ALARMFIL)) {
     log('alt i mål — fjerner alarm');
     try { (await import('node:fs')).unlinkSync(ALARMFIL); } catch (_) {}
