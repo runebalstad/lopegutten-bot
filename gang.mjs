@@ -88,6 +88,7 @@ globalThis.LATE_TRADE = true;
 if (process.env.LG_PREFER_IMP === '1') {
   globalThis.EX_SAY = say;
   (0, eval)(readFileSync(join(ROOT, 'extra.js'), 'utf8'));
+  (0, eval)(readFileSync(join(ROOT, 'kvi.js'), 'utf8')); // Kvinesdal: kviTick (vakt/angrep) + kviGrind (ett steg/time)
   say('EX lastet — Vålerenga/Glenn aktiv');
 }
 // Short trips near the end of 1999, so a sale lands before the year-2000 window when possible.
@@ -625,6 +626,11 @@ try {
   }).catch(e => 'feil: ' + String(e).slice(0, 50));
   if (ali) say('ALI', ali);
 } catch (_) {}
+
+// Kvinesdal på alle gjengkort: vakt/angrep + ett grind-steg (selv-begrenset til 1/time,
+// tilstand i localStorage på kort-profilen — delt trygt med drift-imp mellom økter)
+try { const r = await globalThis.kviTick(); if (r && Object.keys(r).length) say('KVI', r) } catch (_) {}
+try { const g = await globalThis.kviGrind(); if (g && g.length) say('KVI-GRIND', g) } catch (_) {}
 
 await page.evaluate(async () => { try { if (S && !S.over) saveGame(); await skyPush(S && S.imp ? 'saveI' : 'save'); await skyPush('prof') } catch (e) {} });
 const ekstra = await page.evaluate(() => { try { return {

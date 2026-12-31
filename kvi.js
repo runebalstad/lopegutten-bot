@@ -20,7 +20,8 @@
     if (process.env.LG_KVI === '0') return null;
     if (Date.now() - sistKvi < 3600e3) return null; // maks én runde per time
     sistKvi = Date.now();
-    const r = await KE(async () => {
+    const bryggOn = process.env.LG_KVI_BRYGG === '1'; // les node-side — siden har ingen «process»
+    const r = await KE(async brygg => {
       const dag = new Date().toISOString().slice(0, 10);
       const lag = (() => { try { return store.get('kvBot', {}) } catch (_) { return {} } })();
       try {
@@ -56,7 +57,7 @@
           } else ut.atk = 'ingen kort/mål';
         }
         // ---- muskelbrygg (Biffen selv selger når ingen holder bygda) ----
-        if (process.env.LG_KVI_BRYGG === '1' && typeof kvHere === 'function' && kvHere()
+        if (brygg && typeof kvHere === 'function' && kvHere()
           && KD.hold && KD.hold.price && !KD.hold.gid && KD.pot && (KD.pot.q | 0) > 0) {
           const q = Math.min(KD.pot.q | 0, 10000), kost = q * KD.hold.price;
           if (q > 0 && S.money > kost * 3) {
