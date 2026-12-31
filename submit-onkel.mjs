@@ -33,19 +33,24 @@ try {
   const lagring = await page.evaluate(() => { try { const d = store.get('saveI', null); return d && d.S && !d.S.over } catch (_) { return false } });
   if (!lagring) { log('ingen levende Imperiet-lagring'); process.exit(4) }
   page.setDefaultTimeout(60000);
-  // konflikt: STOPP, aldri velg (husregel 4)
-  const cf = await page.evaluate(() => { const v = document.querySelector('#veil'); return !!(v && !v.hidden && /TO SPILL|TWO GAMES/i.test(document.querySelector('#slip')?.innerText || '')) });
-  if (cf) { log('TO SPILL, ÉN SPILLER — stopper uten å velge'); process.exit(5) }
-  // resume robust
+  // TO SPILL-dialog (typisk nor-slottet: ny figur på PC vs gammel her): vi VELGER ALDRI
+  // (husregel 4). Dialogen står urørt — vi resumer imp-slottet direkte og verifiserer
+  // identiteten etterpå, så feil figur aldri kan submittes.
+  const ts = await page.evaluate(() => { try { const v = document.querySelector('#veil'); return !!(v && !v.hidden && /TO SPILL/i.test(document.querySelector('#slip')?.innerText || '')) } catch (_) { return false } });
+  if (ts) log('TO SPILL-dialog vises — velger ikke, resumer imp-slottet direkte');
+  // resume robust: kun impResume, ingen dialogvalg
   let sOk = false;
   for (let k = 0; k < 8 && !sOk; k++) {
-    await page.evaluate(() => { try { if (impSaved()) impResume(); else if (typeof resumeGame === 'function' && !document.querySelector('#title').hidden) resumeGame() } catch (_) {} });
-    await sleep(1500);
-    await page.evaluate(() => { try { const b = [...document.querySelectorAll('#veil button, #slip button')].find(x => /behold dette|behold lokal/i.test(x.textContent || '')); if (b) b.click() } catch (_) {} });
+    await page.evaluate(() => { try { if (impSaved()) impResume() } catch (_) {} });
+    await sleep(2500);
+    try { await page.evaluate(() => { try { closeAll() } catch (_) {} }) } catch (_) {}
     await sleep(1500);
     sOk = await page.evaluate(() => { try { return typeof S !== 'undefined' && !!S && !!S.day } catch (_) { return false } });
   }
   if (!sOk) { log('fikk ikke resumet spillet'); process.exit(3) }
+  // sikring: dette må være Onkels levende Gudfar-imp-figur — ellers submitter vi ingenting
+  const id = await page.evaluate(() => ({ imp: !!(S && S.imp), rank: (S && S.rankIdx) | 0, over: !!(S && S.over), nick: (S && S.dyn && S.dyn.nick) || (S && S.name) || '?', dag: (S && S.day) | 0 }));
+  if (!id.imp || id.rank < 5 || id.over) { log('feil figur etter resume (' + JSON.stringify(id) + ') — submitter ikke'); process.exit(5) }
   await sleep(5000); // la spillet lande (ladning/tekst-TV), så makta er fersk
   const ut = await page.evaluate(async () => {
     try {
@@ -55,7 +60,7 @@ try {
         pid: hsPid(), gid: S.gid || '', name: hsName(), makt: m, rank: S.rankIdx | 0,
         dist: Object.keys(S.dist || {}).length, bad: (typeof gfBadges === 'function' ? gfBadges() | 0 : 7),
         year: dayDate(S.day).getFullYear(), ts: Date.now(), end: S.over ? dayDate(S.day).getFullYear() : 0,
-        god: !!S.godUsed, st: S.realStart || 0, days: S.day | 0, gv: S.rules != null ? (S.rules >= 2 ? 2 : 1) : 2
+        god: !!S.godUsed, st: S.realStart || 0, days: S.day | 0, gv: S.rules != null ? (S.rules >= 2 ? 2 : 1) : 1
       };
       if (S.wk) e.wk = S.wk;
       e.makt = m; // frisk makt, ikke ev. cached
@@ -66,7 +71,7 @@ try {
       return { makt: m, navn: hsName(), dag: S.day | 0, svar: await r.json() };
     } catch (e) { return { feil: String(e && e.message || e).slice(0, 80) } }
   });
-  log('resultat:', JSON.stringify(ut));
+  log('resultat:', JSON.stringify({ ...ut, figur: id.nick + ' dag ' + id.dag }));
   if (ut && ut.svar && ut.svar.old) log('MERK: runden er gammel-sesong (startet før denne måneden) — den teller IKKE på månedens «beste runde». Fersk runde i måneden er veien til 1. plass.');
   process.exit(ut && ut.svar && ut.svar.ok ? 0 : 6);
 } finally { try { await browser.close() } catch (_) {} }
