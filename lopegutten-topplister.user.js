@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Løpegutten toppliste-styring
 // @namespace    lopegutten
-// @version      2.0
-// @description  Manuelt panel: makt/gfd/ukens til submit.php, tributt, og alle Tekst-TV-listene (600–606, fame, Rekordsalg, Spania/KRS/Stavanger) som nedtrekkslister. Viser gid.
+// @version      2.1
+// @description  Manuelt panel: makt/gfd/ukens til submit.php, tributt, og alle Tekst-TV-listene (600–606, fame, Rekordsalg, Spania/KRS/Stavanger) som nedtrekkslister. Viser gid. Onkel-Akan er markert på alle lister, med frist-nedtelling på 600/603.
 // @match        https://lopegutten.com/*
 // @grant        none
 // ==/UserScript==
@@ -36,6 +36,7 @@
 #lgtopp .lbody{max-height:240px;overflow-y:auto;border-top:1px dashed #3a3d55;margin-top:3px;padding:3px 0}
 #lgtopp .lrow{display:flex;justify-content:space-between;gap:6px;padding:1px 8px;font-size:10.5px}
 #lgtopp .lrow.me{color:#ffd400}
+#lgtopp .lrow.onkel{color:#5dfa8d;font-weight:700}
 #lgtopp .lrow .ltag{color:#19d3c5}
 #lgtopp .lhead{color:#8890b8;padding:2px 8px;font-size:10px}
 #lgtopp .lsub{color:#19d3c5;padding:3px 8px 1px;font-weight:700;font-size:10px}`;
@@ -298,6 +299,9 @@
 
   // ---------- topplistene: nedtrekkslister (lukket som standard, som Tekst-TV) ----------
   const esc = t => String(t).replace(/[&<>"/]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '/': '&#47;' }[c]));
+  // Onkel-Akan skal være nr 1 overalt — marker raden hans og vis posisjonen hans i sammendraget
+  const ONKEL = /onkel/i;
+  const omIgjen = t => { const s = (t | 0) - Date.now() / 1000; if (s <= 0) return 'nå'; const m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + 't' + (m % 60) + 'm' : m + 'm' };
   // flere serverfelt og spill-konstanter er lokaliserte objekter {no,en} nå
   const nob = v => (v && typeof v === 'object' && 'no' in v) ? (v.no ?? '') : v;
   const rangNavn = i => { try { return nob(RANKS[Math.max(0, Math.min(5, i | 0))].name) } catch (_) { return '' } };
@@ -329,7 +333,9 @@
     if (l.post) return post[l.post]();
     return get(l.url.replace('P', pidS()));
   }
-  const rad = (r, i, f, ekstra) => `<div class="lrow${r.me ? ' me' : ''}"><span>${i + 1}. ${i === 0 ? '♛ ' : ''}${esc(r.name || '?')}${r.tag ? ` <span class="ltag">[${esc(r.tag)}]</span>` : ''}${ekstra ? ` <span class="lhead">${esc(ekstra)}</span>` : ''}</span><span>${esc(f)}</span></div>`;
+  const rad = (r, i, f, ekstra) => { const ok = r.onkel || ONKEL.test(r.name || ''); return `<div class="lrow${r.me ? ' me' : ''}${ok ? ' onkel' : ''}"><span>${i + 1}. ${i === 0 ? '♛ ' : ''}${ok ? '★ ' : ''}${esc(r.name || '?')}${r.tag ? ` <span class="ltag">[${esc(r.tag)}]</span>` : ''}${ekstra ? ` <span class="lhead">${esc(ekstra)}</span>` : ''}</span><span>${esc(f)}</span></div>` };
+  // sammendrag for en liste: posisjonen til deg og til Onkel-Akan
+  const onkelInfo = rs => { const i = rs.findIndex(r => ONKEL.test(r.name || '')); return i < 0 ? 'Onkel utenfor topp' : `Onkel ${i + 1}.` };
   const minPos = rs => { const i = rs.findIndex(r => r.me); return i < 0 ? 0 : i + 1 };
 
   function tegnListe(l, det) {
@@ -386,7 +392,7 @@
         if (!rows || !rows.length) { body.innerHTML = `<div class="lhead">tom / utilgjengelig</div>`; return }
         const rs = rows.map(x => ({ name: x.name, tag: x.tag, me: !!x.me, v: x[l.v], ekstra: l.ekstra ? l.ekstra(x) : '' }));
         const f = l.fmt, MAX = 20;
-        html = `<div class="lhead">${esc(d.label || '')}${d.ends ? ' · slutter ' + new Date(d.ends * 1000).toLocaleDateString('nb-NO') : ''}${d.players ? ' · ' + d.players + ' spillere' : ''}${d.final ? ' · ferdig' : ''}</div>`;
+        html = `<div class="lhead">${esc(d.label || '')}${d.ends ? ' · slutter om ' + omIgjen(d.ends) : ''}${d.players ? ' · ' + d.players + ' spillere' : ''}${d.final ? ' · ferdig' : ''}</div>`;
         html += rs.slice(0, MAX).map((r, i) => rad(r, i, f(r.v), r.ekstra)).join('');
         const mp = d.mypos | 0;
         const mer = rs.find(r => r.me);
@@ -400,9 +406,9 @@
       let info = '';
       try {
         if (l.hall) { const H = d.hall && d.hall[0]; info = H && H.top && H.top[0] ? `#1 ${String(H.top[0].name).slice(0, 12)}` : '' }
-        else if (l.uke && d.rows && d.rows.length) { const gain = d.rows.some(x => x.gain != null); info = d.mypos ? `du ${d.mypos}.` : `#1 ${String(d.rows[0].name || '?').slice(0, 12)} ${gain ? '+' + kr(d.rows[0].gain) : kr(d.rows[0].makt)}` }
-        else if (l.del) { const først = (l.del(d) || []).find(x => x[1] && x[1].length); if (først) info = `#1 ${String(først[1][0].name || '?').slice(0, 12)} ${først[2](først[1][0])}`; if (d.me && (d.me.place || d.me.pos)) info = `du ${d.me.place || d.me.pos}.` }
-        else { const rows = (d.rows || []); if (rows.length) { const rs2 = rows.map(x => ({ name: x.name, v: x[l.v], me: !!x.me })); const mp = d.mypos | 0, mer = rs2.find(r => r.me); info = mp ? `du ${mp}.` : `#1 ${String(rs2[0].name || '?').slice(0, 12)} ${l.fmt(rs2[0].v)}` } }
+        else if (l.uke && d.rows && d.rows.length) { const gain = d.rows.some(x => x.gain != null); const oi = onkelInfo(d.rows); info = (d.mypos ? `du ${d.mypos}.` : `#1 ${String(d.rows[0].name || '?').slice(0, 12)} ${gain ? '+' + kr(d.rows[0].gain) : kr(d.rows[0].makt)}`) + (d.ends ? ` · ${omIgjen(d.ends)}` : '') + ` · ${oi}` }
+        else if (l.del) { const først = (l.del(d) || []).find(x => x[1] && x[1].length); if (først) info = `#1 ${String(først[1][0].name || '?').slice(0, 12)} ${først[2](først[1][0])} · ${onkelInfo(først[1])}`; if (d.me && (d.me.place || d.me.pos)) info = `du ${d.me.place || d.me.pos}.` }
+        else { const rows = (d.rows || []); if (rows.length) { const rs2 = rows.map(x => ({ name: x.name, v: x[l.v], me: !!x.me })); const mp = d.mypos | 0, mer = rs2.find(r => r.me); info = (mp ? `du ${mp}.` : `#1 ${String(rs2[0].name || '?').slice(0, 12)} ${l.fmt(rs2[0].v)}`) + (d.ends ? ` · ${omIgjen(d.ends)}` : '') + ` · ${onkelInfo(rows)}` } }
       } catch (_) {}
       det.querySelector('.linfo').textContent = info;
     }).catch(e => { body.innerHTML = `<div class="lhead">feil: ${esc(e.message)}</div>` });
@@ -423,6 +429,7 @@
         get('/uke.php?pid=' + pidS()), rikListe()
       ]);
       const tr = (t.rows || []).find(x => x.me), fr = (f.rows || []).find(x => x.me);
+      const oLinje = (r, rs, f) => r ? '#' + (rs.indexOf(r) + 1) + ' ' + f(r) : 'utenfor topp';
       $('#lgMakt1').textContent = (t.rows || [])[0] ? `${t.rows[0].makt} (${t.rows[0].name})` : '?';
       $('#lgGfd1').textContent = (f.rows || [])[0] ? `${f.rows[0].gfd} (${f.rows[0].name})` : '?';
       out.push(`600: ${tr ? 'pos ' + t.mypos + ' makt ' + tr.makt : 'ikke på lista'} · nr.1: ${$('#lgMakt1').textContent}${t.label ? ' · ' + t.label : ''}`);
@@ -434,6 +441,11 @@
       }
       const fm = await get('/fame.php?pid=' + pidS());
       if (fm && fm.rows) out.push(`berømmelse: ${fm.mypos ? 'pos ' + fm.mypos + ' ' + kr(fm.mine | 0) + ' pts' : 'ikke på lista'}`);
+      const tO = (t.rows || []).find(x => /onkel/i.test(x.name || ''));
+      const fO = (f.rows || []).find(x => /onkel/i.test(x.name || ''));
+      const uO = ((u && u.rows) || []).find(x => /onkel/i.test(x.name || ''));
+      const fmO = ((fm && fm.rows) || []).find(x => /onkel/i.test(x.name || ''));
+      out.push(`Onkel-Akan: 600 ${oLinje(tO, t.rows || [], x => kr(x.makt))} · 602 ${oLinje(fO, f.rows || [], x => dag(x.gfd))} · 603 ${oLinje(uO, (u && u.rows) || [], x => '+' + kr(x.gain | 0))} · fame ${oLinje(fmO, (fm && fm.rows) || [], x => kr(x.pts | 0) + ' p')}${t && t.ends ? `\n600 slutter om ${omIgjen(t.ends)}` : ''}${u && u.ends ? ` · 603 om ${omIgjen(u.ends)}` : ''}`);
       if (L && L.rich) {
         const p = L.rich.findIndex(g => g.me);
         out.push(`rik: ${p >= 0 ? 'pos ' + (p + 1) + ' ' + kr(L.rich[p].v) : 'utenfor'} · #1 ${L.rich[0].tag} ${kr(L.rich[0].v)}`);
