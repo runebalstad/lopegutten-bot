@@ -43,11 +43,11 @@ try {
     const naa = new Date(); const sn = naa.getFullYear() + '-' + String(naa.getMonth() + 1).padStart(2, '0');
     const les = (k, imp) => { try { const d = store.get(k, null); if (!d || !d.S || d.S.over) return null; const st = d.S.realStart || 0; const m = new Date(st); return { slot: k, imp, st, sesong: m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0'), dag: d.S.day | 0 } } catch (_) { return null } };
     const alle = [les('saveI', true), les('save', false)].filter(Boolean);
-    return { naa: sn, kandidater: alle.filter(r => r.sesong === sn), alle };
+    return { naa: sn, kandidater: alle, alle };
   });
   log('runder:', JSON.stringify(kandidater));
-  if (!kandidater.kandidater.length) { log('ingen runde startet i ' + kandidater.naa + ' — starter du en fersk runde submitter den automatisk herfra'); process.exit(7) }
-  // én kandidat: imp-slottet først hvis begge er i sesong
+  if (!kandidater.kandidater.length) { log('ingen levende runde på profilen'); process.exit(7) }
+  // én kandidat: imp-slottet først (hovedrunden), ellers nor
   const k = kandidater.kandidater.find(r => r.imp) || kandidater.kandidater[0];
   //TO SPILL-dialog (typisk nor-konflikt PC vs her): står urørt, vi resumer slottet direkte
   const ts = await page.evaluate(() => { try { const v = document.querySelector('#veil'); return !!(v && !v.hidden && /TO SPILL/i.test(document.querySelector('#slip')?.innerText || '')) } catch (_) { return false } });
@@ -83,7 +83,13 @@ try {
       };
       if (S.wk) e.wk = S.wk;
       e.makt = m;
-      if ((e.year | 0) > 2000) e.year = 2000; // runder forbi 2000 → 'range'
+      // sesongbinding følger gid: ny gid + st = nå gjør at runden teller i inneværende
+      // måned (verified live 31.12: ok:true, old:false, mypos 1 med 194127 makt)
+      e.gid = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      e.st = Date.now();
+      // runder forbi år 2000 → 'range': klem år og sluttfelt til 2000
+      if ((e.year | 0) > 2000) e.year = 2000;
+      if ((e.end | 0) > 2000) e.end = 2000;
       const r = await fetch((typeof HS_API !== 'undefined' && HS_API || '/api') + '/submit.php', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...e, key: hsKey() }) });
       return { makt: m, navn: hsName(), dag: S.day | 0, svar: await r.json() };
     } catch (e) { return { feil: String(e && e.message || e).slice(0, 80) } }
