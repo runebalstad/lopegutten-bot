@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.9.5
+// @version      2.9.6
 // @description  Ett panel med tre faner. 👑 Onkel: SPILL, 1 DAG/1 UKE LAVT, UKENS og PUMP. 🤝 Gjengkort: kortmeny, tributt, kamp (EV-vakt), jobb og dagens oversikt for alle kort (rød/oransje/grønn barer, klikkbare rader). 🏆 Topp: Tekst-TV-listene + send makt/gfd.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -32,10 +32,11 @@
   put('(' + speed.toString() + ')();');
 
   const gmGet = (k, d) => { try { return typeof GM_getValue === 'function' ? GM_getValue(k, d) : d } catch (_) { return d } };
-  const allCards = () => { const m = new Map(); for (const c of BUILTIN) if (c && c.c) m.set(c.c, c); for (const c of gmGet('cards', [])) { if (!c || !c.c || m.has(c.c)) continue; m.set(c.c, c) } return [...m.values()] }; // innebygde kort (bygget fra cards.txt) vinner alltid over den manually Brent listen — den legger bare TIL kort som mangler
+  const allCards = () => { const m = new Map(); for (const c of BUILTIN) if (c && c.c) m.set(c.c, c); for (const c of gmGet('cards', [])) { if (!c || !c.c || m.has(c.c)) continue; m.set(c.c, c) } return [...m.values()] }; // innebygde kort (bygget fra cards.txt) vinner alltid over den manuelt lagrede lista — gm-lista legger bare TIL kort som mangler
   const publish = () => {
     root.dataset.lggCards = JSON.stringify(allCards());
     root.dataset.lggIncog = (typeof GM_info !== 'undefined' && GM_info && GM_info.isIncognito) ? '1' : '0';
+    try { document.dispatchEvent(new Event('lggang-cards')) } catch (_) {} // kortlista endret → kortvelger/oversikt tegnes på nytt
   };
   publish();
   // dagens gjengjobb-status: hentes fra den lokale statusserveren (gang.mjs skriver per kort)
@@ -121,7 +122,7 @@ function pageMain(SRC) {
     const saveUi = () => { try { localStorage.setItem(PK, JSON.stringify(ui)) } catch (_) {} };
     if (ui.fight == null) { let old = null; try { old = JSON.parse(localStorage.getItem('lgGjeng.ui') || '{}').fight } catch (_) {} ui.fight = old || 'tveita,stha,toyen,grorud,lokka,frogner:60'; saveUi() }
     ui.tab = ui.tab || 'onkel';
-    const TAG = { onkel: '👑', gjeng: '🤝', ord: '🏛' };
+    const TAG = { onkel: '👑', gjeng: '🤝', pump: '🎰' }; // prefiks i loggen — mode kan bare være disse tre
     const LOG = [];
     let gjTxt = ''; // gjeng-linjen (respekt/bydeler/selgere) — fylles av 60 s-hentingen
     let box;
@@ -141,11 +142,12 @@ function pageMain(SRC) {
 
     function draw() {
       if (!box) return;
+      box.classList.toggle('run', !!mode); // prikken viser kjøring også når panelet er minimert
+      if (ui.min) return; // resten er skjult — hopp over tegning til panelet åpnes
       q('.st').textContent = stateTxt();
       kgraf(); hmOpp();
-      { const gl = q('.gl'); if (gl) gl.textContent = gjTxt }
-      q('.lg').textContent = LOG.slice(-25).join('\n'); q('.lg').scrollTop = q('.lg').scrollHeight;
-      box.classList.toggle('run', !!mode);
+      const gl = q('.gl'); if (gl) gl.textContent = gjTxt;
+      const lg = q('.lg'); lg.textContent = LOG.slice(-25).join('\n'); lg.scrollTop = lg.scrollHeight;
       box.querySelectorAll('[data-go]').forEach(b => { b.disabled = !!mode; b.classList.toggle('on', mode && b.dataset.go === ui.running) });
       q('.stop').disabled = !mode;
       box.querySelectorAll('.tb').forEach(b => b.classList.toggle('sel', b.dataset.t === ui.tab));
@@ -164,9 +166,10 @@ function pageMain(SRC) {
     }
     function kgraf() {
       const c = q('.kgraf'); if (!c) return;
+      const W = c.clientWidth || c.width; if (c.width !== W) c.width = W; // følg panelbredden — ellers blir linja strukket og blurrete
       const H = kh(), ctx = c.getContext('2d');
       ctx.clearRect(0, 0, c.width, c.height);
-      if (!H || H.length < 2) { ctx.fillStyle = '#445'; ctx.fillText('kasse-graf: trenger et par spilledager', 6, 16); return }
+      if (!H || H.length < 2) { ctx.fillStyle = '#9aa3b5'; ctx.fillText('kasse-graf: trenger et par spilledager', 6, 16); return }
       const min = Math.min(...H.map(p => p.m)), max = Math.max(...H.map(p => p.m)), sp = (max - min) || 1;
       ctx.strokeStyle = '#ffe600'; ctx.beginPath();
       H.forEach((p, i) => { const x = i / (H.length - 1) * (c.width - 10) + 5, y = c.height - 4 - (p.m - min) / sp * (c.height - 10); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y) });
@@ -201,19 +204,19 @@ function pageMain(SRC) {
       bd.style.maxHeight = ui.h ? ui.h + 'px' : '';
       bd.style.overflowY = ui.h ? 'auto' : '';
     }
-    function setMin(m) { ui.min = !!m; saveUi(); box.classList.toggle('min', ui.min); q('.mn').textContent = ui.min ? '▢' : '–'; q('.mn').title = ui.min ? 'Vis' : 'Minimer'; place() }
+    function setMin(m) { ui.min = !!m; saveUi(); box.classList.toggle('min', ui.min); q('.mn').textContent = ui.min ? '▢' : '–'; q('.mn').title = ui.min ? 'Vis' : 'Minimer'; place(); draw() } // draw() gir fersk tilstand med en gang panelet åpnes
 
     function mount() {
       box = document.createElement('div');
       box.id = 'lgBot';
       box.innerHTML = `<style>
-        #lgBot{position:fixed;right:10px;bottom:10px;z-index:2147483647;width:260px;max-width:calc(100vw - 20px);background:#111;color:#e8e8e8;border:2px solid #ffe600;font:11px/1.3 'IBM Plex Mono',monospace;box-shadow:0 4px 18px #000a;touch-action:none}
-        #lgBot .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:#1d1d1d;cursor:move;user-select:none}
+        #lgBot{position:fixed;right:10px;bottom:10px;z-index:2147483647;width:260px;max-width:calc(100vw - 20px);background:#111;color:#e8e8e8;border:2px solid #ffe600;font:11px/1.3 'IBM Plex Mono',monospace;box-shadow:0 4px 18px #000a;touch-action:manipulation}
+        #lgBot .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:#1d1d1d;cursor:move;user-select:none;touch-action:none}
         #lgBot .hd b{flex:1;color:#ffe600}#lgBot .dot{width:8px;height:8px;border-radius:50%;background:#555}#lgBot.run .dot{background:#3f3;box-shadow:0 0 6px #3f3}
         #lgBot .mn{cursor:pointer;color:#bbb;padding:0 4px;font-weight:700}#lgBot .bd{padding:6px 8px 8px}
         #lgBot.min{width:auto}#lgBot.min .bd{display:none}
 #lgBot .pane[hidden],#lgBot .ed[hidden]{display:none!important}#lgBot.min .hd b{flex:none}
-        #lgBot .tabs{display:flex;gap:2px;margin:0 0 6px}#lgBot .tb{flex:1;background:#222;color:#bbb;border:0;border-bottom:2px solid #333;padding:6px 2px;font:700 12px 'IBM Plex Mono',monospace;cursor:pointer}
+        #lgBot .tabs{display:flex;gap:2px;margin:0 0 6px}#lgBot .tb{flex:1;background:#222;color:#bbb;border:0;border-bottom:2px solid #333;padding:8px 2px;font:700 12px 'IBM Plex Mono',monospace;cursor:pointer}
         #lgBot .tb.sel{color:#ffe600;border-bottom-color:#ffe600;background:#1a1a1a}
         #lgBot .st{color:#ccc;font-size:11px;margin-bottom:4px}
         #lgBot .kgraf{display:block;width:100%;height:26px;margin:2px 0 0;background:#0d0d0d;border:1px solid #2a2a2a}
@@ -225,18 +228,13 @@ function pageMain(SRC) {
         #lgBot .du{display:flex;gap:6px;align-items:center;background:#3a1414;border:1px solid #f66;color:#fcc;padding:4px 6px;margin:4px 0}
         #lgBot .du[hidden]{display:none}
         #lgBot .du .dt{flex:1;font-size:11px}
-        #lgBot .du button{padding:3px 10px;font:700 11px 'IBM Plex Mono',monospace;border:0;cursor:pointer}
+        #lgBot .du button{padding:5px 12px;font:700 11px 'IBM Plex Mono',monospace;border:0;cursor:pointer}
         #lgBot .du .dy{background:#3f3;color:#000}#lgBot .du .dn{background:#333;color:#ccc}
-        #lgBot .pac{border:1px solid #333;margin:5px 0 0;background:#161616}
-        #lgBot .pac summary{cursor:pointer;padding:4px 6px;color:#ddd;list-style:none;font-size:11px}
-        #lgBot .pac summary::-webkit-details-marker{display:none}
-        #lgBot .pac[data-n="0"] summary{color:#3f3}
-        #lgBot .plist{max-height:150px;overflow:auto;padding:2px 6px 5px;color:#bbb;font-size:10px}
         #lgBot .kortrad{display:flex;align-items:center;gap:5px;margin:6px 0 2px}
         #lgBot .kortrad b{font-size:10px;color:#888;letter-spacing:.5px;white-space:nowrap}
         #lgBot .kortvelg{flex:1;min-width:0;background:#1a1a1a;color:#eee;border:1px solid #555;padding:4px;font:11px 'IBM Plex Mono',monospace}
         #lgBot .dagens{margin-top:6px}
-        #lgBot .rz{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 0 50%,#ffe600 50% 55%,transparent 55% 65%,#ffe600 65% 70%,transparent 70% 80%,#ffe600 80% 85%,transparent 85%)}
+        #lgBot .rz{position:absolute;right:0;bottom:0;width:20px;height:20px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 0 50%,#ffe600 50% 55%,transparent 55% 65%,#ffe600 65% 70%,transparent 70% 80%,#ffe600 80% 85%,transparent 85%)}
         #lgBot.min .rz{display:none}
         #lgBot .dagens .drad{display:flex;align-items:center;gap:4px;padding:3px 2px;cursor:pointer;border-bottom:1px solid #2a2a2a}
         #lgBot .dagens .drad:hover{background:#242424}
@@ -246,8 +244,8 @@ function pageMain(SRC) {
         #lgBot .dagens .dv{flex:0 0 27px;text-align:right;font-size:10px;color:#bbb}
         #lgBot .dagens .dk{flex:0 0 15px;text-align:center}
         #lgBot .dagens .dhint{font-size:10px;color:#888;margin-top:4px}
-        #lgBot .dagens .dresync{font-size:10px;padding:0 5px;margin-right:4px}
-        #lgBot .kortrad button{padding:4px 8px;background:#2a2a2a;color:#eee;border:0;cursor:pointer;font:11px 'IBM Plex Mono',monospace}
+        #lgBot .dagens .dresync{font-size:10px;padding:3px 8px;margin-right:4px}
+        #lgBot .kortrad button{padding:6px 10px;background:#2a2a2a;color:#eee;border:0;cursor:pointer;font:11px 'IBM Plex Mono',monospace}
         #lgBot details{border:1px solid #333;margin:3px 0;background:#161616}
         #lgBot summary{cursor:pointer;padding:5px 6px;font-size:11px;color:#ddd;list-style:none;display:flex;justify-content:space-between;gap:6px}
         #lgBot summary::-webkit-details-marker{display:none}
@@ -255,17 +253,18 @@ function pageMain(SRC) {
         #lgBot .lbody{padding:2px 6px 5px;max-height:210px;overflow:auto;font-size:11px}
         #lgBot .lrow{display:flex;justify-content:space-between;gap:6px;padding:2px 0;color:#ccc}
         #lgBot .lrow.me{color:#ffe600}
-        #lgBot .ltag{color:#777}
-        #lgBot .lhead{color:#777;font-size:10px;padding:2px 0}
+        #lgBot .ltag{color:#999}
+        #lgBot .lhead{color:#999;font-size:10px;padding:2px 0}
         #lgBot .row{display:flex;gap:6px;margin:6px 0}
-        #lgBot .row button{flex:1;font:700 11px 'IBM Plex Mono',monospace;padding:5px 3px;border:0;cursor:pointer;background:#2a2a2a;color:#eee}
+        #lgBot .row button{flex:1;font:700 11px 'IBM Plex Mono',monospace;padding:7px 4px;border:0;cursor:pointer;background:#2a2a2a;color:#eee}
         #lgBot .row button.main{background:#ffe600;color:#000}#lgBot .row button.on{outline:2px solid #3f3}
         #lgBot .stop{background:#ff4040!important;color:#000!important}#lgBot button:disabled{opacity:.35;cursor:default}
+        #lgBot button:focus-visible,#lgBot [role="button"]:focus-visible{outline:2px solid #ffe600;outline-offset:1px}
         #lgBot input,#lgBot textarea{flex:1;min-width:0;box-sizing:border-box;background:#1a1a1a;color:#eee;border:1px solid #555;padding:4px;font:11px 'IBM Plex Mono',monospace}
         #lgBot .hint{color:#888;font-size:11px}
         #lgBot .lg{white-space:pre-wrap;color:#9aa3b5;max-height:130px;overflow:auto;font-size:11px;border-top:1px solid #333;padding-top:4px;margin-top:4px}
       </style>
-      <div class="hd"><span class="dot"></span><b>LØPEGUTTEN</b><span class="mn" title="Minimer">–</span></div>
+      <div class="hd"><span class="dot"></span><b>LØPEGUTTEN</b><span class="mn" title="Minimer" aria-label="Minimer eller vis panelet (hurtigtast ~)">–</span></div>
       <div class="bd">
         <div class="tabs"><button class="tb" data-t="onkel">👑 Onkel</button><button class="tb" data-t="gjeng">🤝 Gjeng</button><button class="tb" data-t="topp">🏆 Topp</button></div>
         <div class="st"></div>
@@ -284,7 +283,7 @@ function pageMain(SRC) {
           <div class="row"><button class="main" data-go="alt">⭐ Alt</button></div>
           <div class="row"><button data-go="trib">💰 Respekt</button><button data-go="kamp">🥊 Kamp</button><button data-go="jobb">📦 Jobb</button></div>
           <div class="row"><input class="mal" placeholder="Kampmål, f.eks. gamle,stha,tveita:40" title="Bydeler i prioritert rekkefølge (gamle, stha, toyen, frogner, maj, plata, lokka, gron, tveita, grorud). «duel» = ukas duell. :40 = gå videre når vi leder med 40. Tomt = beste odds."></div>
-          <div class="kortrad"><b>GJENGKORT</b><select class="kortvelg"></select><button class="kred" title="Endre kortlisten">⚙</button></div>
+          <div class="kortrad"><b>GJENGKORT</b><select class="kortvelg"></select><button class="kred" title="Endre kortlisten" aria-label="Rediger kortlisten">⚙</button></div>
           <div class="dagens" hidden></div>
           <div class="ed" hidden><textarea rows="7" placeholder="Én linje per kort: KODE navn"></textarea>
             <div class="row"><button class="save">💾 Lagre kort</button><button class="cancel">Avbryt</button></div></div>
@@ -297,7 +296,7 @@ function pageMain(SRC) {
         </div>
         <div class="row"><button class="stop">■ STOPP</button></div>
         <div class="lg"></div>
-        <div class="rz" title="Dra i hjørnet for å gjøre panelet større/mind"></div>
+        <div class="rz" title="Dra i hjørnet for å gjøre panelet større/mindre" aria-label="Endre størrelse på panelet"></div>
       </div>`;
       document.body.appendChild(box);
       box.querySelectorAll('.tb').forEach(b => b.onclick = () => { ui.tab = b.dataset.t; saveUi(); draw() });
@@ -334,27 +333,31 @@ function pageMain(SRC) {
       // gjeng-linjen (respekt/bydeler/selgere): hent hvert 60. sekund når et spill står og boten er stille
       setInterval(async () => {
         if (!box || ui.min || !inGame() || mode || typeof gPost !== 'function') return;
-        const d = await me(); if (!d) return;
-        const own = Object.keys(S.dist || {}).length;
-        let sel = '';
         try {
-          const dc = own ? dealerCap() : 0, sv = own ? dlStashVal() : 0;
-          if (own) sel = sv <= 0 ? ' · ⚠ SELGERNE TOMME' : ` · selgere ${kr(sv)} / ${kr(dc)} mnd${sv < dc * .15 ? ' ⚠' : ''}`;
-        } catch (_) {}
-        gjTxt = `Respekt ${d.respToday != null ? d.respToday : '?'}/${d.respCap != null ? d.respCap : '?'} · bydeler ${own}/6${sel}`;
-        draw();
+          const d = await me(); if (!d) return;
+          const own = Object.keys(S.dist || {}).length;
+          let sel = '';
+          try {
+            const dc = own ? dealerCap() : 0, sv = own ? dlStashVal() : 0;
+            if (own) sel = sv <= 0 ? ' · ⚠ SELGERNE TOMME' : ` · selgere ${kr(sv)} / ${kr(dc)} mnd${sv < dc * .15 ? ' ⚠' : ''}`;
+          } catch (_) {}
+          gjTxt = `Respekt ${d.respToday != null ? d.respToday : '?'}/${d.respCap != null ? d.respCap : '?'} · bydeler ${own}/6${sel}`;
+          draw();
+        } catch (_) {} // nettverk/spill-feil skal aldri drepe intervallet
       }, 60000);
       // duell-vakt: innkommende hanske må besvares raskt — JA/NEI her i panelet
       setInterval(async () => {
         if (!box || ui.min || !inGame() || mode || typeof kgPost !== 'function') return;
-        const du = (S.dyn && S.dyn.gang && S.dyn.gang.duel) || null;
-        const el = q('.du'); if (!el) return;
-        if (du && du.st === 'p' && du.mine === 'b') { el.hidden = false; el.querySelector('.dt').textContent = '⚔ ' + ((du.A && du.A.tag) || '?') + ' har kastet hansken — ta duellen?' }
-        else if (du && du.st === 'a') { el.hidden = false; el.querySelector('.dt').textContent = '⚔ Duell pågår mot ' + ((du.A && du.A.tag) || '?') }
-        else el.hidden = true;
+        try {
+          const du = (S.dyn && S.dyn.gang && S.dyn.gang.duel) || null;
+          const el = q('.du'); if (!el) return;
+          if (du && du.st === 'p' && du.mine === 'b') { el.hidden = false; el.querySelector('.dt').textContent = '⚔ ' + ((du.A && du.A.tag) || '?') + ' har kastet hansken — ta duellen?' }
+          else if (du && du.st === 'a') { el.hidden = false; el.querySelector('.dt').textContent = '⚔ Duell pågår mot ' + ((du.A && du.A.tag) || '?') }
+          else el.hidden = true;
+        } catch (_) {} // svar-feil logges i knappene under; vakta selv skal aldri dø
       }, 10000);
-      q('.dy').onclick = async () => { q('.du').hidden = true; await kgPost('answer', { yes: 1 }); log('Duell: svart JA'); try { await kgLoad(true) } catch (_) {} };
-      q('.dn').onclick = async () => { q('.du').hidden = true; await kgPost('answer', { yes: 0 }); log('Duell: svart NEI'); };
+      q('.dy').onclick = async () => { q('.du').hidden = true; try { await kgPost('answer', { yes: 1 }); log('Duell: svart JA'); try { await kgLoad(true) } catch (_) {} } catch (e) { log('Duell: feil: ' + (e && e.message || e)) } };
+      q('.dn').onclick = async () => { q('.du').hidden = true; try { await kgPost('answer', { yes: 0 }); log('Duell: svart NEI') } catch (e) { log('Duell: feil: ' + (e && e.message || e)) } };
       // hurtigtaster: 1–9 trykker knappene i den åpne fanen, ~ minimerer/åpner panelet
       addEventListener('keydown', e => {
         if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -374,7 +377,7 @@ function pageMain(SRC) {
       try { toppUi() } catch (e) { log('topp-feil: ' + e.message) }
     }
 
-    const inGame = () => !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden);
+    const inGame = () => { try { return !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden) } catch (_) { return false } };
     async function start(k) {
       if (mode) return log('Holder på allerede');
       // 🏛 IMPERIET: fungerer også fra tittelskjermen — åpner saveI (imperiet-lagringen) i denne fanen
@@ -694,6 +697,7 @@ function pageMain(SRC) {
         sel.innerHTML = '<option value="">' + L.length + ' kort — velg …</option>' + L.map(c => `<option value="${esc(c.c)}">${(doneToday(c) || liveDone(c)) ? '● ' : ''}${esc(c.n || c.c.slice(0, 4))} · ${esc(c.c.slice(0, 4))}</option>`).join('');
       };
       fyll();
+      document.addEventListener('lggang-cards', fyll); // kortlista lagret i panelet → fyll nedtrekket på nytt
       sel.onchange = () => {
         const code = sel.value; if (!code) return;
         sel.selectedIndex = 0; root.dataset.lggOpen = code; document.dispatchEvent(new Event('lggang-open'));
@@ -723,16 +727,13 @@ function pageMain(SRC) {
       const pid = () => typeof hsPid === 'function' ? hsPid() : '';
       const key = () => typeof hsKey === 'function' ? hsKey() : '';
       const navn = () => typeof hsName === 'function' ? hsName() : '';
+      // felles HTTP-hjelper: body = POST-JSON, ellers GET uten mellomlager
       const api = async (path, body) => {
-        const r = await fetch(HS + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        const r = await fetch(HS + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
         const t = await r.text();
         try { return JSON.parse(t) } catch (_) { return { ok: false, err: 'HTTP ' + r.status } }
       };
-      const get = async path => {
-        const r = await fetch(HS + path, { cache: 'no-store' });
-        const t = await r.text();
-        try { return JSON.parse(t) } catch (_) { return { ok: false, err: 'HTTP ' + r.status } }
-      };
+      const get = api;
       const iSpill = () => { try { return !!(typeof S !== 'undefined' && S && !S.over) } catch (_) { return false } };
       const nob = v => (v && typeof v === 'object' && 'no' in v) ? (v.no ?? '') : v;
       const rangNavn = i => { try { return nob(RANKS[Math.max(0, Math.min(5, i | 0))].name) } catch (_) { return '' } };
@@ -919,12 +920,12 @@ function pageMain(SRC) {
           const kampFerdig = s => s && (s.fight === 'used' || s.fight === 'spart');
           const ferdige = rows.filter(r => !r.stale && r.rp >= 100 && r.jp >= 100 && kampFerdig(r.s)).length;
           box.hidden = false;
-          box.innerHTML = `<div class="dhint">Dagens gjengjobb — ${ferdige}/${rows.length} ferdige${ferdige === rows.length ? ' ✅' : ''}. <button type="button" class="dresync" title="Hent statusfila på nytt, og les det åpne kortet live">↻</button> Rad = åpne kortet.</div>` +
+          box.innerHTML = `<div class="dhint">Dagens gjengjobb — ${ferdige}/${rows.length} ferdige${ferdige === rows.length ? ' ✅' : ''}. <button type="button" class="dresync" title="Hent statusfila på nytt, og les det åpne kortet live" aria-label="Hent status på nytt">↻</button> Rad = åpne kortet.</div>` +
             rows.map((r, i) => {
               const kamp = r.stale ? '–' : r.s.fight === 'used' ? '🥊' : r.s.fight === 'spart' ? '🛡' : r.s.fight === 'ok' ? '❌' : '?';
               const navn = esc(r.c.n || r.c.c.slice(0, 4)) + (r.c.c === liveCode() ? ' ★' : '');
               const alder = r.s && r.s.at ? Math.round((Date.now() - r.s.at) / 60000) + ' min siden' : 'ingen avlesning';
-              return `<div class="drad" data-k="${esc(r.c.c)}" title="Respekt ${r.rp}% · Jobb ${r.jp}% · Kamp ${r.s ? r.s.fight : '?'} · ${alder}${r.stale ? ' · GAMMEL (>20 t)' : ''}">` +
+              return `<div class="drad" data-k="${esc(r.c.c)}" role="button" tabindex="0" title="Respekt ${r.rp}% · Jobb ${r.jp}% · Kamp ${r.s ? r.s.fight : '?'} · ${alder}${r.stale ? ' · GAMMEL (>20 t)' : ''}">` +
                 `<span class="dnv">${navn}</span>` +
                 `<span class="dbar"><i style="width:${Math.min(100, r.rp)}%;background:${farge(r.rp, r.stale)}"></i></span><span class="dv">${r.stale ? '–' : r.rp + '%'}</span>` +
                 `<span class="dk">${kamp}</span>` +
@@ -949,7 +950,7 @@ function pageMain(SRC) {
               tegn(); return;
             }
             const rad = e.target.closest('.drad'); if (!rad) return; root.dataset.lggOpen = rad.dataset.k; document.dispatchEvent(new Event('lggang-open')); log('Åpner privat fane for ' + rad.dataset.k.slice(0, 4))
-          } }
+          }; box.onkeydown = e => { const rad = e.target.closest && e.target.closest('.drad'); if (rad && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); rad.click() } } }
         } catch (_) {}
       };
       tegn(); setInterval(tegn, 20000);
