@@ -138,8 +138,9 @@ async function sellAct() {
   STATE.waits = 0;
   if (sellable <= 0) { STATE.noSell = (STATE.noSell||0)+1; if (STATE.noSell <= 3 && gi.money > gi.waitCost*2) { await E(() => document.querySelector('#sellWait').click()); return 'wait-nodemand' } STATE.noSellDay = gi.day; STATE.noSell = 0; await E(() => document.querySelector('#slip footer button').click()); return 'cancel-sell' }
   STATE.noSell = 0;
-  // Stubben: bomber må ligge i lageret ved levering — selg alt UNNTATT bom når de mangles
-  const beskyttBom = await E(() => !!(S.kv && S.kv.st4 && S.kv.st4.on && (S.inv.bom | 0) < 20));
+  // Stubben: bomber må ligge i lageret ved levering — beskytt ALLE bomber mens jobben er aktiv
+  // (ellers selger Oslo dem av som vanlig vare før sprinten rekker å levere)
+  const beskyttBom = await E(() => !!(S.kv && S.kv.st4 && S.kv.st4.on));
   if (beskyttBom) {
     const nonBom = await E(() => { let n = 0; for (const id in S.inv) if (id !== 'bom' && (S.inv[id] | 0) > 0) n += Math.min(S.inv[id] | 0, demand[id] | 0); return n });
     if (nonBom <= 0) { // bare bomber i lageret — ingenting å selge, ellers spinner salgsløkka
