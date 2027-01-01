@@ -83,11 +83,14 @@ async function buyDialogAct() {
     if (n > 0) { q.spr = (q.spr || 0) + n; budget = Math.max(0, budget - n * r.price) }
     if ((gi.inv.spr | 0) + (q.spr || 0) >= 2000) STATE.spNeedSpr = false;
   }
+  // Diagnose: logg hvert marked med vareliste og stubbe-tilstand (botene må göra 20 ru-bomber)
+  let stubOn = false, bomLager = 0;
+  try { stubOn = !!(await E(() => S.kv && S.kv.st4 && S.kv.st4.on)); if (stubOn) bomLager = (await E(() => S.inv.bom | 0)) | 0 } catch (_) {}
+  try { const L = globalThis.EX_SAY || globalThis.say; L && L('MARKED ' + String(title || '?').slice(0, 30) + ' · ' + ids.join(',') + ' · st4 ' + (stubOn ? 'på, bom-lager ' + bomLager : 'av')) } catch (_) {}
   // Kvinesdal-stubben: Biffen trenger 20 russiske bomber I LAGERET ved levering
   // (kvStubN = min(job-fremdrift, S.inv.bom)) — kjøpes i RU uansett margin
   if (ids.includes('bom')) {
-    const stubOn = await E(() => !!(S.kv && S.kv.st4 && S.kv.st4.on));
-    const manko = stubOn ? Math.max(0, 20 - (gi.inv.bom | 0)) : 0;
+    const manko = stubOn ? Math.max(0, 20 - bomLager) : 0;
     if (manko > 0) {
       const r = rows.find(x => x.id === 'bom');
       const n = Math.min(manko, Math.floor(Math.max(0, curMoney - 500000) / (r && r.price ? r.price : 1e9)));
