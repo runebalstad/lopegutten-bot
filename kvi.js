@@ -180,8 +180,11 @@
         if (kvOther()) return ['i Stavanger — turen til bygda må vente'];
         const P = (k.perm < 3) ? KV_PERM[k.perm | 0] : null;
         const nx = KV_CL[(k.club.lv | 0) + 1];
-        const vil = (k.job < 5 && S.day >= (k.cool | 0))
-          || (k.job === 3 && k.st4 && (kvStubN() | 0) >= KV_BN)
+        // jobb4 tatt men bombene mangler i lageret = ingenting å gjøre i bygda — bli hjemme
+        // (ping-pong Oslo↔bygda kaster 2 spilledager per runde og fenger drift med «SELG I OSLO»/«BØ!»)
+        const bombeVenter = (k.job | 0) === 3 && k.st4 && (kvStubN() | 0) < KV_BN;
+        const jobbKlar = k.job < 5 && S.day >= (k.cool | 0) && !bombeVenter;
+        const vil = jobbKlar
           || (k.osl && k.osl.on && (k.job | 0) < 5)
           || (P && S.money > P.p + KEEP)
           || (nx && k.perm >= nx.q && S.money > nx.p + KEEP);
