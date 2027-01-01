@@ -246,6 +246,10 @@ async function autoInvest() {
 }
 async function mainAction() {
   const gi = await gameInfo();
+  // I Kvinesdal: doSell/doBuy er wrappet til bygda-modaler («Selg i Oslo»/«BØ!») —
+  // salg/kjøp her spinner i det uendelige. Reis hjem FØRST (sprinten gjør bygdearbeidet).
+  const iBygda = await E(() => !!(S && S.kv && S.kv.here));
+  if (iBygda) { await E(() => { try { kvHome() } catch (_) {} }); return 'kv-hjem'; }
   // Kristiansand (des. 2026): #aBuy/#aSell åpner K-Town-scener boten ikke kan kjøre — reis hjem til Oslo først.
   // «GO HOME»-modalen: «Bli» er ikke-primary, vi vil alltid hjem, så klikk primary (GO HOME) og lukk meldinga.
   if (!gi.imp && await E(() => !!(S.kts && S.kts.here))) {
