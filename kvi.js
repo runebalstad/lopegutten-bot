@@ -252,7 +252,8 @@
           const p = fyrv(kvMayor());
           await klikkTil(/Gi ham/);
           await forsiktig(p); await prim();
-          steg.push('ordfører: ' + P.t + ' (' + Math.round(P.p / 1e6) + ' mill)');
+          const tl = (() => { try { const t = tx(P.t); return typeof t === 'string' && t ? t : '?' } catch (_) { return '?' } })();
+          steg.push('ordfører: ' + tl + ' (' + Math.round(P.p / 1e6) + ' mill)');
           return steg;
         }
       }
