@@ -14,7 +14,11 @@
 {
   const KE = (fn, arg) => tab.evaluate(fn, arg);
   const ISAY = (...a) => { try { (globalThis.say || globalThis.EX_SAY || (() => {}))(...a) } catch (_) {} };
-  let sistKvi = 0, sistGrind = 0;
+  let sistKvi = 0, sistGrind = 0, sistGrunn = '';
+  const KET = (fn, arg) => Promise.race([ // grind kan henge i en modal som venter på klikk — aldri stall drift-sløyfen
+    KE(fn, arg).catch(() => null),
+    new Promise(r => setTimeout(() => r(null), 240e3)),
+  ]);
 
   globalThis.kviTick = async () => {
     if (process.env.LG_KVI === '0') return null;
@@ -80,15 +84,15 @@
     sistGrind = Date.now();
     let steg = [];
     try {
-      steg = await KE(async () => {
+      steg = await KET(async () => {
         const W = ms => new Promise(r => setTimeout(r, ms));
         try {
-          if (typeof S === 'undefined' || !S || S.over) return [];
-          if ((S.rankIdx | 0) < 5) return []; // bare gudfar-rank (kvOk-krav)
-          if (!S.kv || typeof kvS !== 'function') return [];
-          if ((S.heat | 0) >= 85) return ['venter: søkelys'];
+          if (typeof S === 'undefined' || !S || S.over) return ['ingen spill S'];
+          if ((S.rankIdx | 0) < 5) return ['rank ' + (S.rankIdx | 0) + ' — gudfar kreves']; // kvOk-krav
+          if (!S.kv || typeof kvS !== 'function') return ['ingen kv-tilstand (Gudfar ★7 kreves)'];
+          if ((S.heat | 0) >= 85) return ['venter: søkelys (heat ' + (S.heat | 0) + ')'];
           const veil = document.querySelector('#veil');
-          if (!veil || !veil.hidden) return []; // noe annet er åpent — drift tar det
+          if (!veil || !veil.hidden) return ['veil åpen — drift tar dialogen']; // noe annet er åpent — drift tar det
           const k = kvS();
           const steg = [];
           const kule = re => [...document.querySelectorAll('#slip footer button')]
@@ -101,10 +105,27 @@
             }
           };
           // Terje ringer (første gang): ta imot — han reiser med engang (1 dag)
-          if (!k.on) { try { await kvIntro() } catch (_) {} await prim(); steg.push('intro'); return steg }
-          if (k.trv) return steg;
-          if (!kvHere()) { await prim(); return steg } // hjemme i Oslo: drift kjører som vanlig
+          if (!k.on) { // Terje ringer: kvIntro venter på klikk — klikk tilbudet selv
+            let iv; try { iv = kvIntro() } catch (_) {}
+            for (let i = 0; i < 10; i++) { await W(500); if (await trykk(/Bli med Terje|Bli med/)) break }
+            try { await iv } catch (_) {}
+            await prim(); steg.push('intro'); return steg
+          }
+          if (k.trv) return ['reiser (trv)'];
           const KEEP = 6e8; // samme buffer som drift-pumpen
+          if (!kvHere()) {
+            await prim();
+            if (kvOther()) return ['i Stavanger — turen til bygda må vente'];
+            // Verdt en tur til bygda? jobb klar / stub-levering / ordfører / klubb / Oslo-løpet
+            const P = (k.perm < 3) ? KV_PERM[k.perm | 0] : null;
+            const vil = (k.job < 5 && S.day >= (k.cool | 0))
+              || (k.job === 3 && k.st4 && (kvStubN() | 0) >= KV_BN)
+              || (P && S.money > P.p + KEEP)
+              || (k.osl && k.osl.on && k.job < 5);
+            if (!vil) return ['i Oslo — ingen grunn til tur'];
+            try { kvGo(1) } catch (_) {} // Volvo direkte (via=1 → ingen modal)
+            return ['reiser til bygda (Volvo, 1 dag · gratis)'];
+          }
           const fyllTank = async () => {
             if (k.job < 1 || k.tank) return false;
             const pot = kvPot() | 0, pris = kvPris() | 0;
@@ -189,8 +210,17 @@
         } catch (e) { return ['feil: ' + String(e && e.message || e).slice(0, 80)] }
       }) || [];
     } catch (_) { steg = ['feil: drift-transport'] }
+    if (!steg) steg = ['feil: grind hang (240 s) — modal tømmes'];
+    else if (steg.length && steg.every(s => !/^(feil|reiser|intro)/.test(s))) {
+      // ferdig i bygda → hjem til Oslo igjen, så drift-syklusen (ru/pl/salg) kan gå som normalt
+      try { await KE(() => { try { const kk = kvS(); if (kk && kk.here && typeof kvHome === 'function') kvHome() } catch (_) {} }) } catch (_) {}
+    }
     if (steg.some(s => /^feil/.test(s))) { try { await globalThis.closeAll() } catch (_) {} }
-    if (steg.length) ISAY('KVI-GRIND', steg);
+    if (steg.length) {
+      const grunn = steg.join(' ');
+      if (grunn !== sistGrunn || !/^(ingen kv|rank |i Oslo|i Stavanger|reiser \(trv\)|venter: søkelys|veil )/.test(grunn)) ISAY('KVI-GRIND', steg);
+      sistGrunn = grunn;
+    }
     return steg;
   };
 }

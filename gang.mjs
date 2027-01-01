@@ -240,15 +240,26 @@ if (process.env.LG_ACH_UNLOCK === '1') {
 }
 
 const gang = () => page.evaluate(async () => {
+  let sist = 'ingen svar';
   for (let k = 0; k < 14; k++) {   // 14 forsøk / ~5 min: 22 parallelle økter kan gjøre serveren treg
     const d = await gPost('me');
-    if (d && d.ok) { GJ = d; GJt = Date.now(); return d.gang ? { respToday: d.respToday, respCap: d.respCap, job: d.job && { kind: d.job.kind, good: d.job.good, prog: d.job.prog, target: d.job.target, done: d.job.done, perDay: d.job.perDay, myToday: d.job.myToday } } : null }
+    if (d && d.ok) {
+      GJ = d; GJt = Date.now();
+      if (!d.gang) return { feil: 'ingen-gjeng', detalj: JSON.stringify({ meg: d.meg != null ? 'ja' : 'nei', job: !!d.job }) };
+      return { respToday: d.respToday, respCap: d.respCap, job: d.job && { kind: d.job.kind, good: d.job.good, prog: d.job.prog, target: d.job.target, done: d.job.done, perDay: d.job.perDay, myToday: d.job.myToday } };
+    }
+    sist = (d && d.err) || 'tomt svar';
     await new Promise(r => setTimeout(r, Math.min(20000, 1500 * (k + 1))));
   }
-  return null;
+  return { feil: 'svar-ikke', detalj: sist };
 });
 let G = await gang();
-if (!G) { say('NOT IN A GANG'); await browser.close(); process.exit(3) }
+if (!G || G.feil) {
+  say('NOT IN A GANG', G
+    ? (G.feil === 'ingen-gjeng' ? 'serveren sier figuren mangler gjeng [' + G.detalj + ']' : 'gjeng.php svarer ikke etter 14 forsøk (siste feil: ' + G.detalj + ')')
+    : 'hoppet ut av siden før sjekk');
+  await browser.close(); process.exit(3);
+}
 
 // ---- status: dagens gjengjobb per kort, lest av panelet via den lille statusserveren ----
 const STATUSFIL = process.env.LG_STATUS_FILE || join(homedir(), '.local/share/lopegutten-bot/gjeng-status.json');
