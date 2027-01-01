@@ -107,18 +107,27 @@
   // funksjonen først, klikk mens den venter, og vent så forsiktig på at den resolver.
   const sprintSteg = async () => {
     const W = ms => new Promise(r => setTimeout(r, ms));
+    const kule = re => [...document.querySelectorAll('#slip footer button')]
+      .find(b => re.test((b.textContent || '').trim()) && !b.disabled);
+    const trykk = async (re, d = 700) => { const b = kule(re); if (!b) return false; b.click(); await W(d); return true };
     try {
       if (typeof S === 'undefined' || !S || S.over) return ['ingen spill S'];
       if ((S.rankIdx | 0) < 5) return ['rank ' + (S.rankIdx | 0) + ' — gudfar kreves'];
       if (!S.kv || typeof kvS !== 'function') return ['ingen kv-tilstand (Gudfar kreves)'];
       if ((S.heat | 0) >= 95) return ['venter: søkelys (heat ' + (S.heat | 0) + ')'];
       const veil = document.querySelector('#veil');
-      if (!veil || !veil.hidden) return ['veil åpen — drift tar dialogen'];
+      if (!veil || !veil.hidden) {
+        // resultatvindu fra forrige steg (Bø!/Æsj/…)? lukk det og fortsett —
+        // men rør aldri ukjente driftsdialoger
+        for (let i = 0; i < 6; i++) {
+          const b = kule(/^(Bø!|Æsj|OK|Javel|Spill videre)/i);
+          if (!b) break; b.click(); await W(800);
+        }
+        const v2 = document.querySelector('#veil');
+        if (!v2 || !v2.hidden) return ['veil åpen — drift tar dialogen'];
+      }
       const k = kvS();
       const steg = [];
-      const kule = re => [...document.querySelectorAll('#slip footer button')]
-        .find(b => re.test((b.textContent || '').trim()) && !b.disabled);
-      const trykk = async (re, d = 700) => { const b = kule(re); if (!b) return false; b.click(); await W(d); return true };
       const prim = async () => { // lukk resultatvinduer (Bø!/Æsj/Javel/OK/Spill videre)
         for (let i = 0; i < 8; i++) {
           const b = document.querySelector('#slip footer button.primary:not([disabled])') || kule(/^(Bø!|Æsj|OK|Javel|Spill videre)/i);
@@ -228,8 +237,9 @@
             else { await klikkTil(/Stikk av/); steg.push('jobb2: avstår (' + bp + ' %)') }
           } else { // statiske scener: velg høyeste sannsynlighet fra KV_JOB[i].o
             const valg = J.o.map((x, xi) => [x[1], xi, x[0]]).sort((a, b) => b[0] - a[0])[0];
+            const lbl = (() => { try { const t = tx(valg[2]); return typeof t === 'string' && t ? t : '?' } catch (_) { return '?' } })();
             const b = document.querySelector('#slip .kvopt[data-x="' + valg[1] + '"]');
-            if (b) { b.click(); await W(900); steg.push('jobb' + (i + 1) + ': «' + valg[2] + '» (' + Math.round(valg[0] * 100) + ' %)') }
+            if (b) { b.click(); await W(900); steg.push('jobb' + (i + 1) + ': «' + lbl + '» (' + Math.round(valg[0] * 100) + ' %)') }
           }
           await forsiktig(p); await prim();
           return steg;
