@@ -9,7 +9,7 @@ L=~/.local/share/lopegutten-bot
 mkdir -p "$L"
 IMPLOG="$L/drift-imp-$(date +%F).log"
 PROXY="${LG_PROXY:-socks5://127.0.0.1:40000}"   # WARP proxy-modus = ny utgående IP
-IMPMAKS="${LG_IMPMAKS:-6}"                       # halvert fra 11 (IP-venlig tempo)
+IMPMAKS="${LG_IMPMAKS:-11}"                      # alle 11 kort skal være med i Kvinesdal-grinden
 export LG_PROXY="$PROXY"
 ROT_N=0  # teller sammenhengende blokkeringer — roterer WARP-IP selv
 NETTOPPE() { curl -s -m 10 -o /dev/null --socks5-hostname 127.0.0.1:40000 https://lopegutten.com/; return $?; }
