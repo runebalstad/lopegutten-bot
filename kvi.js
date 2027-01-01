@@ -115,6 +115,22 @@
       if ((S.rankIdx | 0) < 5) return ['rank ' + (S.rankIdx | 0) + ' — gudfar kreves'];
       if (!S.kv || typeof kvS !== 'function') return ['ingen kv-tilstand (Gudfar kreves)'];
       if ((S.heat | 0) >= 95) return ['venter: søkelys (heat ' + (S.heat | 0) + ')'];
+      // Tving-reise til Russland når stubben venter på bomber (ruten veksler land — RU kommer for sjelden)
+      const kviRuTur = async () => {
+        const kart = () => document.querySelector('#slip [data-id="ru"], #slip [data-c="ru"], #slip .countrylist [data-id="ru"]');
+        const reisK = () => [...document.querySelectorAll('#slip button')].find(b => /REIS HIT/i.test((b.textContent || '')) && !b.disabled);
+        const ab = document.querySelector('#aBuy');
+        if (ab && !ab.disabled) { ab.click(); await W(900); }
+        for (let i = 0; i < 24; i++) {
+          await W(600);
+          const lk = kart();
+          if (lk) { lk.click(); await W(700); }
+          const reis = reisK();
+          if (reis) { reis.click(); await W(400); return 'reiser til Russland etter bomber (stubben)'; }
+          if (i === 8 && ab && !ab.disabled) ab.click(); // kartet kom kanskje ikke opp — prøv igjen
+        }
+        return 'feil: ru-tur fant ikke landskartet';
+      };
       const veil = document.querySelector('#veil');
       if (!veil || !veil.hidden) {
         // resultatvindu fra forrige steg? lukk det og fortsett. Først Bø!-aktige knapper;
@@ -188,7 +204,11 @@
           || (k.osl && k.osl.on && (k.job | 0) < 5)
           || (P && S.money > P.p + KEEP)
           || (nx && k.perm >= nx.q && S.money > nx.p + KEEP);
-        if (!vil) return ['i Oslo — alt gjort eller ingenting å bruke'];
+        if (!vil) {
+          // stubben venter på bomber: tving en RU-tur (ruten veksler land og bombe ligger alltid i RU-utvalget)
+          if (bombeVenter) { try { return [await kviRuTur()] } catch (e) { return ['ru-tur feil: ' + (e && e.message || e)] } }
+          return ['i Oslo — alt gjort eller ingenting å bruke'];
+        }
         try { kvGo(1) } catch (_) {} // Volvo direkte (via=1 → ingen modal)
         return ['reiser til bygda (Volvo, 1 dag · gratis)'];
       }
