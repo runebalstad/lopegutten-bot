@@ -144,6 +144,7 @@ async function sellAct() {
     const nonBom = await E(() => { let n = 0; for (const id in S.inv) if (id !== 'bom' && (S.inv[id] | 0) > 0) n += Math.min(S.inv[id] | 0, demand[id] | 0); return n });
     if (nonBom <= 0) { // bare bomber i lageret — ingenting å selge, ellers spinner salgsløkka
       STATE.noSellDay = gi.day; // mainAction hopper over salg resten av dagen
+      await E(() => { const b = document.querySelector('#slip footer button'); if (b) b.click() });
       return 'venter — bare bomber på lager (stubben)';
     }
     await E((gp) => { for (const id in S.inv) { const n = document.querySelector('#slip #n_' + id); if (!n || n.disabled) continue;
