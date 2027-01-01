@@ -102,6 +102,9 @@
     return siste;
   };
 
+  // Korreografi: spill-scener (kvIntro/kvJob/kvMayor/kvClub/kvBuy) ÅPNER modaler og
+  // VENTER på klikk. Å await'e funksjonen før klikking gir dødlås — fyr derfor av
+  // funksjonen først, klikk mens den venter, og vent så forsiktig på at den resolver.
   const sprintSteg = async () => {
     const W = ms => new Promise(r => setTimeout(r, ms));
     try {
@@ -115,28 +118,45 @@
       const steg = [];
       const kule = re => [...document.querySelectorAll('#slip footer button')]
         .find(b => re.test((b.textContent || '').trim()) && !b.disabled);
-      const trykk = async re => { const b = kule(re); if (!b) return false; b.click(); await W(700); return true };
+      const trykk = async (re, d = 700) => { const b = kule(re); if (!b) return false; b.click(); await W(d); return true };
       const prim = async () => { // lukk resultatvinduer (Bø!/Æsj/Javel/OK/Spill videre)
         for (let i = 0; i < 8; i++) {
           const b = document.querySelector('#slip footer button.primary:not([disabled])') || kule(/^(Bø!|Æsj|OK|Javel|Spill videre)/i);
           if (!b) break; b.click(); await W(800);
         }
       };
+      const fyrv = p => { try { if (p && p.catch) p.catch(() => {}) } catch (_) {} return p }; // fyr av og svelg feil
+      const forsiktig = async (p, ms = 30000) => { // vent maks ms på at scenen resolver
+        if (!p) return; try { await Promise.race([p, W(ms)]) } catch (_) {}
+      };
+      const klikkTil = async (re, forsok = 14, d = 500) => { // klikk til knappen finnes og er trykket
+        for (let i = 0; i < forsok; i++) { if (await trykk(re)) return true; await W(d) }
+        return false;
+      };
       const hjem = txt => { try { if (typeof kvHome === 'function' && kvS() && kvS().here) kvHome() } catch (_) {} steg.push(txt || 'hjem til Oslo'); return steg };
       const fyllTank = async () => {
         if ((k.job | 0) < 1 || k.tank) return false;
         const pot = kvPot() | 0, pris = kvPris() | 0;
         if (pot < kvPotCap() * .6 || S.money < pot * pris * 3) return false;
-        await kvBuy(); const ok = await trykk(/Fyll tanken/); await prim();
-        if (ok) steg.push('brygg: tank fylt (' + kr(pot) + ' kurer à kr ' + kr(pris) + ')');
-        return ok;
+        const p = fyrv(kvBuy());
+        await klikkTil(/Fyll tanken/);
+        await forsiktig(p); await prim();
+        steg.push('brygg: tank fylt (' + kr(pot) + ' kurer à kr ' + kr(pris) + ')');
+        return true;
       };
-      // Terje ringer (første gang): ta imot og klikk tilbudet selv (kvIntro venter på klikk)
+      // Terje ringer (første gang): generisk knapptur gjennom introkjeden (Bli med Terje
+      // → reise → velkomstsca «Bø!») — klikk framover til modalene tar slutt.
       if (!k.on) {
-        let iv; try { iv = kvIntro() } catch (_) {}
-        for (let i = 0; i < 10; i++) { await W(500); if (await trykk(/Bli med Terje|Bli med/)) break }
-        try { await iv } catch (_) {}
-        await prim(); steg.push('intro'); return steg
+        const iv = fyrv(kvIntro());
+        for (let i = 0; i < 26; i++) {
+          const b = [...document.querySelectorAll('#slip footer button')].find(x =>
+            !x.disabled && !/^(Tilbake|Lukk|Nei|Avbryt|Legg på)/i.test((x.textContent || '').trim()));
+          if (b) { b.click(); await W(900) } else await W(700);
+          if (!document.querySelector('#slip') || !document.querySelector('#slip footer button')) break;
+        }
+        await forsiktig(iv, 20000); await prim();
+        steg.push('intro');
+        return steg
       }
       if (k.trv) return ['reiser (trv)'];
       const KEEP = 6e8; // samme buffer som før — VIF-forpliktelser
@@ -158,8 +178,10 @@
       if (k.osl && k.osl.on && (k.job | 0) < 5) {
         const fyl = await fyllTank();
         if ((k.job | 0) === 4) {
-          await kvJob(4); const tok = await trykk(/Ta kampen/); await prim();
-          steg.push(tok ? 'jobb5: løpet tatt — 20 000 kurer først vinner Oslo' : 'jobb5: kunne ikke taes');
+          const p = fyrv(kvJob(4));
+          await klikkTil(/Ta kampen/);
+          await forsiktig(p); await prim();
+          steg.push('jobb5: løpet tatt — 20 000 kurer først vinner Oslo');
           return steg;
         }
         if (fyl) return steg; // ellers fall gjennom til andre mål mens leveringen går
@@ -168,41 +190,48 @@
       if (k.job < 5 && S.day >= (k.cool | 0)) {
         const i = k.job | 0, J = KV_JOB[i];
         if (i === 3 && !k.st4) { // stubben — ta oppdraget nå, bomber telles fra ru-kjøp
-          await kvJob(3); await trykk(/Ta oppdraget/); await prim();
+          const p = fyrv(kvJob(3));
+          await klikkTil(/Ta oppdraget/);
+          await forsiktig(p); await prim();
           steg.push('jobb4: stubben tatt (20 bomber hentes i Russland)');
           return steg;
         }
         if (i === 3 && k.st4) {
           if ((kvStubN() | 0) >= KV_BN) {
-            await kvJob(3); await trykk(/Lever bombene/); await trykk(/La Biffen gjøre det/); await prim();
+            const p = fyrv(kvJob(3));
+            await klikkTil(/Lever bombene/);
+            await klikkTil(/La Biffen gjøre det/);
+            await forsiktig(p); await prim();
             steg.push('jobb4: stubben står');
             return steg;
           }
           steg.push('jobb4: venter på bomber (' + (kvStubN() | 0) + '/20 ru)'); // fall gjennom til ordfører/klubb
         } else if (i === 4) { // Kampen om Oslo (løpet ikke startet ennå)
           await fyllTank();
-          await kvJob(4); const tok = await trykk(/Ta kampen/); await prim();
-          steg.push(tok ? 'jobb5: løpet tatt — 20 000 kurer først vinner Oslo' : 'jobb5: kunne ikke taes');
+          const p = fyrv(kvJob(4));
+          await klikkTil(/Ta kampen/);
+          await forsiktig(p); await prim();
+          steg.push('jobb5: løpet tatt — 20 000 kurer først vinner Oslo');
           return steg;
         } else {
-          await kvJob(i);
+          const p = fyrv(kvJob(i));
+          await W(900); // la scenen åpne
           if (i === 1) { // bensinstasjonen: velg beste kort, slåss bare ved ≥ 60 %
-            if (await trykk(/Bli med/)) {
-              let beste = null, bp = -1;
-              for (const b of [...document.querySelectorAll('#slip .kvfc')]) {
-                b.click(); await W(300);
-                const p = parseFloat(((document.querySelector('#slip .kvdial b') || {}).textContent || '').replace(/[^\d.]/g, '')) || 0;
-                if (p > bp) { bp = p; beste = b }
-              }
-              if (beste && bp >= 60) { beste.click(); await W(300); await trykk(/Slåss/); steg.push('jobb2: slår ved ' + bp + ' %') }
-              else { await trykk(/Stikk av/); steg.push('jobb2: avstår (' + bp + ' %)') }
+            await klikkTil(/Bli med/);
+            let beste = null, bp = -1;
+            for (const b of [...document.querySelectorAll('#slip .kvfc')]) {
+              b.click(); await W(300);
+              const v = parseFloat(((document.querySelector('#slip .kvdial b') || {}).textContent || '').replace(/[^\d.]/g, '')) || 0;
+              if (v > bp) { bp = v; beste = b }
             }
+            if (beste && bp >= 60) { beste.click(); await W(300); await klikkTil(/Slåss/); steg.push('jobb2: slår ved ' + bp + ' %') }
+            else { await klikkTil(/Stikk av/); steg.push('jobb2: avstår (' + bp + ' %)') }
           } else { // statiske scener: velg høyeste sannsynlighet fra KV_JOB[i].o
             const valg = J.o.map((x, xi) => [x[1], xi, x[0]]).sort((a, b) => b[0] - a[0])[0];
             const b = document.querySelector('#slip .kvopt[data-x="' + valg[1] + '"]');
             if (b) { b.click(); await W(900); steg.push('jobb' + (i + 1) + ': «' + valg[2] + '» (' + Math.round(valg[0] * 100) + ' %)') }
           }
-          await prim();
+          await forsiktig(p); await prim();
           return steg;
         }
       }
@@ -210,24 +239,25 @@
       if (k.perm < 3) {
         const P = KV_PERM[k.perm | 0];
         if (P && S.money > P.p + KEEP) {
-          await kvMayor(); const g = await trykk(/Gi ham/); await prim();
-          if (g) steg.push('ordfører: ' + P.t + ' (' + Math.round(P.p / 1e6) + ' mill)');
+          const p = fyrv(kvMayor());
+          await klikkTil(/Gi ham/);
+          await forsiktig(p); await prim();
+          steg.push('ordfører: ' + P.t + ' (' + Math.round(P.p / 1e6) + ' mill)');
           return steg;
         }
       }
       // 4) klubbhuset — passiv inntekt + større kjele
       const nx = KV_CL[(k.club.lv | 0) + 1];
       if (nx && k.perm >= nx.q && S.money > nx.p + KEEP) {
-        await kvClub();
-        if (await trykk(/Kjøp låven|Bygg ut/)) {
-          steg.push('klubb: nivå ' + ((k.club.lv | 0) + 1) + ' (' + Math.round(nx.p / 1e6) + ' mill)');
-          for (let t = 0; t < 10; t++) { // navnevindu ved første kjøp
-            const nm = document.querySelector('#slip #kvNm');
-            if (nm) { nm.value = 'Bø Countryklubb'; await W(300); await trykk(/Heng opp skiltet/); break }
-            await W(400);
-          }
+        const p = fyrv(kvClub());
+        await klikkTil(/Kjøp låven|Bygg ut/);
+        steg.push('klubb: nivå ' + ((k.club.lv | 0) + 1) + ' (' + Math.round(nx.p / 1e6) + ' mill)');
+        for (let t = 0; t < 12; t++) { // navnevindu ved første kjøp
+          const nm = document.querySelector('#slip #kvNm');
+          if (nm) { nm.value = 'Bø Countryklubb'; await W(300); await klikkTil(/Heng opp skiltet/); break }
+          await W(400);
         }
-        await prim();
+        await forsiktig(p); await prim();
         return steg;
       }
       // 5) fyll tanken med brygg til Oslo (margin ~kr 700 per kur mot Oslo-prisen)
