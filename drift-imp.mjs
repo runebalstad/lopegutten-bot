@@ -351,7 +351,9 @@ while (Date.now() < stopAt && !stopping) {
   try { await globalThis.kviTick() } catch (_) {} // Kvinesdal: vakt/angrep (selv-begrenset, 1/h)
   try { await globalThis.kviGrind() } catch (_) {} // Kvinesdal: ett grind-steg per time (jobber/ordfører/klubb/brygg/løpet)
   if (Date.now() - (globalThis.LASTPUSH || 0) > 10 * 60000) { globalThis.LASTPUSH = Date.now(); await page.evaluate(async () => { try { if (S && !S.over) { saveGame(); await skyPush('saveI') } } catch (e) {} }) }
-  if (Date.now() - sistPump > 12 * 60000) { sistPump = Date.now(); try { await pump() } catch (e) { say('pump-feil', String(e).slice(0, 60)) } }
+  // KASSA-INNSKUD AV (2027-01-01): pengene skal gå til Kvinesdal (ordfører/klubbhus).
+  // Skru på igjen med LG_PUMP=1.
+  if (process.env.LG_PUMP === '1' && Date.now() - sistPump > 12 * 60000) { sistPump = Date.now(); try { await pump() } catch (e) { say('pump-feil', String(e).slice(0, 60)) } }
   const rr = await globalThis.run(120, null).catch(e => ({ stop: 'err', msg: String(e).slice(0, 80) }));
   try { await page.evaluate(() => { try { if (S && !S.over) saveGame() } catch (e) {} }) } catch (e) { say('ramme-feil: ' + String(e.message || e).slice(0, 60) + ' — re-attach'); await reattach() }
   let s; try { s = await st() } catch (e) { say('lese-feil — re-attach'); if (!(await reattach())) { say('re-attach feilet — stopper'); break } s = await st().catch(() => null) }

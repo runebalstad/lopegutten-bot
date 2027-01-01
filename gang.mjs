@@ -396,7 +396,9 @@ const KEEP = Number(process.env.LG_TRIBUTE_KEEP || 1e7);     // behold på hånd
 // vi å betale: penger lander i kassa uten respekt (verifisert live: ok:true, resp:0), til
 // dagens figur-grense (tcap, ca. 100+ mill/dag, PZUD stoppet ved ~40–50) nekter flere.
 // (3) Resten settes i banken og hentes ut 1 mrd om gangen når den har det.
-if (STEPS.has('tribute')) {
+// KASSA-INNSKUD AV (2027-01-01): pengene skal gå til Kvinesdal (ordfører/klubbhus).
+// Skru på igjen med LG_TRIBUTE=1.
+if (STEPS.has('tribute') && process.env.LG_TRIBUTE === '1') {
   // ---- SLUKT: figuren i siste spilleår (1999+) — slutt å parkere penger i Zürich
   // (7-dagers-regelen gjør dem utilgjengelige før tusenårsnatten) og tøm hånden hardere.
   const aarInfo = await page.evaluate(() => { try { return { y: 1990 + Math.floor((S.day || 0) / 365), bal: (S.swiss && S.swiss.bal) | 0 } } catch (_) { return null } });
