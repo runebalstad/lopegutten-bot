@@ -93,7 +93,7 @@ try {
       const r = await fetch((typeof HS_API !== 'undefined' && HS_API || '/api') + '/submit.php', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...e, key: hsKey() }) });
       return { makt: m, navn: hsName(), dag: S.day | 0, svar: await r.json() };
     } catch (e) { return { feil: String(e && e.message || e).slice(0, 80) } }
-  }, best.slot);
+  }, k.slot);
   log('resultat (' + k.slot + ', ' + id.nick + ' dag ' + id.dag + '):', JSON.stringify(ut));
   if (ut && ut.svar && ut.svar.old) log('MERK: runden er gammel-sesong — den teller ikke på månedens «beste runde».');
   process.exit(ut && ut.svar && ut.svar.ok ? 0 : 6);
