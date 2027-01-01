@@ -141,6 +141,11 @@ async function sellAct() {
   // Stubben: bomber må ligge i lageret ved levering — selg alt UNNTATT bom når de mangles
   const beskyttBom = await E(() => !!(S.kv && S.kv.st4 && S.kv.st4.on && (S.inv.bom | 0) < 20));
   if (beskyttBom) {
+    const nonBom = await E(() => { let n = 0; for (const id in S.inv) if (id !== 'bom' && (S.inv[id] | 0) > 0) n += Math.min(S.inv[id] | 0, demand[id] | 0); return n });
+    if (nonBom <= 0) { // bare bomber i lageret — ingenting å selge, ellers spinner salgsløkka
+      STATE.noSellDay = gi.day; // mainAction hopper over salg resten av dagen
+      return 'venter — bare bomber på lager (stubben)';
+    }
     await E((gp) => { for (const id in S.inv) { const n = document.querySelector('#slip #n_' + id); if (!n || n.disabled) continue;
       const mx = Math.min(S.inv[id] | 0, demand[id] | 0); n.value = id === 'bom' ? 0 : mx;
       n.dispatchEvent(new Event('input', { bubbles: true })); } }, gi.gp);
