@@ -83,6 +83,17 @@ async function buyDialogAct() {
     if (n > 0) { q.spr = (q.spr || 0) + n; budget = Math.max(0, budget - n * r.price) }
     if ((gi.inv.spr | 0) + (q.spr || 0) >= 2000) STATE.spNeedSpr = false;
   }
+  // Kvinesdal-stubben: Biffen trenger 20 russiske bomber I LAGERET ved levering
+  // (kvStubN = min(job-fremdrift, S.inv.bom)) — kjøpes i RU uansett margin
+  if (ids.includes('bom')) {
+    const stubOn = await E(() => !!(S.kv && S.kv.st4 && S.kv.st4.on));
+    const manko = stubOn ? Math.max(0, 20 - (gi.inv.bom | 0)) : 0;
+    if (manko > 0) {
+      const r = rows.find(x => x.id === 'bom');
+      const n = Math.min(manko, Math.floor(Math.max(0, curMoney - 500000) / (r && r.price ? r.price : 1e9)));
+      if (n > 0) { q.bom = (q.bom || 0) + n; budget = Math.max(0, budget - n * (r ? r.price : 0)) }
+    }
+  }
   for (const j of gi.jobs) if (j.k === 'fetch' && ids.includes(j.g)) { const r = rows.find(r => r.id === j.g); const n = Math.min(j.q, Math.floor(budget / r.price)); if (n > 0) { q[j.g] = (q[j.g] || 0) + n; budget -= n * r.price } }
   for (const pass of [0, 1]) for (const it of items) { const have = q[it.id] || 0; const capVal = pass === 0 ? (BADB.has(it.id) ? .4 : .6) * B0 : (BADB.has(it.id) ? .5 : .8) * B0; const room = Math.floor((capVal - have * it.price) / it.price); const n = Math.max(0, Math.min(it.target - have, room, Math.floor(budget / it.price))); if (n > 0) { q[it.id] = have + n; budget -= n * it.price } }
   await E((q) => { for (const [id, v] of Object.entries(q)) { const n = document.querySelector('#slip #n_' + id); if (!n) continue; n.value = v; n.dispatchEvent(new Event('input', { bubbles: true })) } }, q);
@@ -124,6 +135,16 @@ async function sellAct() {
   STATE.waits = 0;
   if (sellable <= 0) { STATE.noSell = (STATE.noSell||0)+1; if (STATE.noSell <= 3 && gi.money > gi.waitCost*2) { await E(() => document.querySelector('#sellWait').click()); return 'wait-nodemand' } STATE.noSellDay = gi.day; STATE.noSell = 0; await E(() => document.querySelector('#slip footer button').click()); return 'cancel-sell' }
   STATE.noSell = 0;
+  // Stubben: bomber må ligge i lageret ved levering — selg alt UNNTATT bom når de mangles
+  const beskyttBom = await E(() => !!(S.kv && S.kv.st4 && S.kv.st4.on && (S.inv.bom | 0) < 20));
+  if (beskyttBom) {
+    await E((gp) => { for (const id in S.inv) { const n = document.querySelector('#slip #n_' + id); if (!n || n.disabled) continue;
+      const mx = Math.min(S.inv[id] | 0, demand[id] | 0); n.value = id === 'bom' ? 0 : mx;
+      n.dispatchEvent(new Event('input', { bubbles: true })); } }, gi.gp);
+    await E(() => { const ok = document.querySelector('#sellOk'); if (ok && !ok.disabled) ok.click() });
+    await wait(200);
+    return 'sold (bom beskyttet til stubben)';
+  }
   // «Selg alt» selger med ett trykk (klikker #sellOk selv); klikk Selg bare hvis dialogen fortsatt står
   await E(() => document.querySelector('#sellAll').click()); await wait(200);
   await E(() => { const ok = document.querySelector('#sellOk'); if (ok && !ok.disabled) ok.click() });
