@@ -117,10 +117,16 @@
       if ((S.heat | 0) >= 95) return ['venter: søkelys (heat ' + (S.heat | 0) + ')'];
       const veil = document.querySelector('#veil');
       if (!veil || !veil.hidden) {
-        // resultatvindu fra forrige steg (Bø!/Æsj/…)? lukk det og fortsett —
-        // men rør aldri ukjente driftsdialoger
+        // resultatvindu fra forrige steg? lukk det og fortsett. Først Bø!-aktige knapper;
+        // deretter kv-modaler (kvslip/#kvOkB/.kvopt) hvor som helst — klikk fram/tilbake —
+        // men rør aldri ukjente driftsdialoger eller fareknapper
         for (let i = 0; i < 6; i++) {
-          const b = kule(/^(Bø!|Æsj|OK|Javel|Spill videre)/i);
+          let b = kule(/^(Bø!|Æsj|OK|Javel|Spill videre)/i);
+          if (!b) {
+            const kvCtx = document.querySelector('#slip.kvslip, #slip #kvOkB, #slip .kvopt, #slip .kvfc');
+            if (kvCtx) b = [...document.querySelectorAll('#slip footer button')]
+              .find(x => !x.disabled && !/^(Avslutt|Gi opp|Nei|Legg på|Avbryt)/i.test((x.textContent || '').trim()));
+          }
           if (!b) break; b.click(); await W(800);
         }
         const v2 = document.querySelector('#veil');
