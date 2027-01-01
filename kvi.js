@@ -209,7 +209,7 @@
           if (bombeVenter) { try { return [await kviRuTur()] } catch (e) { return ['ru-tur feil: ' + (e && e.message || e)] } }
           return ['i Oslo — alt gjort eller ingenting å bruke'];
         }
-        try { kvGo(1) } catch (_) {} // Volvo direkte (via=1 → ingen modal)
+        try { try { window.__kviInn = Date.now() } catch (_) {} kvGo(1) } catch (_) {} // Volvo direkte (via=1 → ingen modal)
         return ['reiser til bygda (Volvo, 1 dag · gratis)'];
       }
       // 1) Oslo-løpet aktivt: fyll tank, ta kampen når det er jobb 5

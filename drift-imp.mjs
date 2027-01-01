@@ -368,7 +368,10 @@ while (Date.now() < stopAt && !stopping) {
       break;
     }
   }
-  if (s.day === lastDay) {
+  const ut = (rr.out || []).map(o => String(o));
+  const kviVenter = ut.length > 0 && ut.every(o => /^kv-vent/.test(o)); // sprinten jobber i bygda — tell som framgang
+  if (kviVenter) { lastDay = s.day; sameDay = 0; }
+  else if (s.day === lastDay) {
     sameDay++;
     if (sameDay >= 4) {
       const diag = await globalThis.info2();
